@@ -41,7 +41,7 @@ main.wrap{padding-top:20px;padding-bottom:40px}
 .th img{height:58px;width:auto;max-width:44px;object-fit:cover;border-radius:4px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18)}
 .tinfo{flex:1;display:grid}.tinfo b{font-weight:600}.tinfo small{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .amt{flex:none;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.warnd{color:var(--tom)}.setup{border:1px solid var(--tom);border-radius:16px;background:var(--card);padding:16px;margin-bottom:16px;display:grid;gap:12px}.setup p{margin:0}.fold{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:8px;align-items:center}.fold b{border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:11px 8px;text-align:center}.fold .nav{border-color:var(--line);width:48px;height:48px}.lab{font-size:14px;color:var(--mut);margin:0 0 -8px}.btn.gold{color:var(--tom);background:none;min-height:44px}
+.warnd{color:var(--tom)}.setup{border:1px solid var(--tom);border-radius:16px;background:var(--card);padding:16px;margin-bottom:16px;display:grid;gap:12px}.setup p{margin:0}.fields input.chk{border-color:var(--tom);background:#2a2415}.fold{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:8px;align-items:center}.fold b{border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:11px 8px;text-align:center}.fold .nav{border-color:var(--line);width:48px;height:48px}.lab{font-size:14px;color:var(--mut);margin:0 0 -8px}.btn.gold{color:var(--tom);background:none;min-height:44px}
 .empty{text-align:center;color:var(--mut);padding:8px 0 4px}.empty svg{width:180px;height:auto;display:block;margin:0 auto 6px;color:var(--ink)}
 .export{margin-top:26px;border-top:1px solid var(--line);padding-top:20px;display:grid;gap:12px}
 .tog{display:flex;gap:12px;align-items:flex-start;font-size:15px;cursor:pointer;padding:4px 0}
@@ -175,6 +175,14 @@ async function pickDir(){try{const h=await window.showDirectoryPicker({id:'alpha
 /* à appeler tout de suite après le toucher : le navigateur peut redemander l'accès au dossier */
 async function dirReady(){if(!DIR)return false;const o={mode:'readwrite'};try{return await DIR.queryPermission(o)==='granted'||await DIR.requestPermission(o)==='granted'}catch(e){return false}}
 function download(name,blob){const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+/* sur iPhone, le partage exige un toucher : une fenêtre propose « Enregistrer dans Fichiers » une fois le PDF prêt */
+function deliver(name,pdf){if(!isIOS||!canShare){download(name,pdf);return Promise.resolve(true)}
+  return new Promise(res=>{const el=document.createElement('div');el.className='sheet';el.style.zIndex=15;const file=new File([pdf],name,{type:'application/pdf'});
+    el.innerHTML=`<div class="sin" role="dialog" aria-label="PDF prêt"><div class="sh"><b>PDF prêt</b></div><p class="fname"><b>${esc(name)}</b></p><p class="note">Touche le bouton, puis choisis <b>Enregistrer dans Fichiers</b> et le dossier du mois.</p><button class="btn primary xl" data-a="s">Enregistrer sur l'iPhone</button><button class="btn link" data-a="n">Plus tard</button></div>`;
+    const end=v=>{el.remove();res(v)};
+    el.querySelector('[data-a=s]').onclick=async()=>{try{await navigator.share({files:[file]});end(true)}catch(e){if(e.name!=='AbortError')toast('Enregistrement impossible, réessaie')}};
+    el.querySelector('[data-a=n]').onclick=()=>end(false);document.body.appendChild(el)})}
 async function saveTicket(t){const ready=dirReady();busy('Création du PDF…');
   try{const ok=await ready;await tick();const name=fileFor(t),pdf=await pdfFor([t]);
     if(ok){try{const fold=prefixOf(t.mk),d=await DIR.getDirectoryHandle(fold,{create:true});let fn=name;
@@ -183,7 +191,7 @@ async function saveTicket(t){const ready=dirReady();busy('Création du PDF…');
         const w=await(await d.getFileHandle(fn,{create:true})).createWritable();await w.write(pdf);await w.close();
         t.saved=fold+'/'+fn;busy(false);toast('Enregistré : '+DIR.name+' › '+fold+' › '+fn);return true}
       catch(e){download(name,pdf);busy(false);toast('Dossier alpha inaccessible : PDF mis dans Téléchargements');return true}}
-    download(name,pdf);busy(false);toast((DIR?'Accès au dossier refusé, PDF téléchargé : ':'Téléchargé : ')+name);return true}
+    busy(false);const done=await deliver(name,pdf);if(isIOS&&canShare){toast(done?'Terminé : '+name:'Ticket gardé dans la page, PDF pas encore enregistré');return done}toast((DIR?'Accès au dossier refusé, PDF téléchargé : ':'Téléchargé : ')+name);return true}
   catch(e){busy(false);toast('Création du PDF impossible');return false}}
 const CRC=(()=>{const t=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[i]=c>>>0}return t})();
 const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
@@ -331,7 +339,7 @@ function renderHome(){const k=mk(),l=monthTickets(k),p=prefixOf(k);
   $('#list').querySelectorAll('.tk').forEach(b=>{const t=all.find(x=>x.id===b.dataset.id);b.querySelectorAll('img').forEach(i=>{i.src=urlOf(t.faces[+i.dataset.j])});b.onclick=()=>openSheet(t)});
   const e=$('#empty');e.hidden=!!l.length;if(!l.length)e.innerHTML=receipt('Recto')+`<p>Aucun ticket pour ${esc(monthLabel(k))}.<br>Touchez « Nouveau ticket » pour photographier le premier.</p>`;
   $('#allName').textContent=`${p}.zip · ${l.length} PDF`;$('#shareAll').hidden=!l.length||!canShare;$('#saveAll').disabled=!l.length;$('#clearM').hidden=!l.length;clearArm=false;$('#clearM').textContent="Vider ce mois de la page";
-  $('#where').textContent=DIR?`Chaque ticket enregistré va directement dans ${DIR.name} › ${p}.`:'Chaque ticket enregistré arrive en PDF dans les téléchargements.'}
+  $('#where').textContent=DIR?`Chaque ticket enregistré va directement dans ${DIR.name} › ${p}.`:(isIOS?'Après chaque ticket, choisis « Enregistrer dans Fichiers ».':'Chaque ticket enregistré arrive en PDF dans les téléchargements.')}
 $('#prev').onclick=()=>{M--;if(M<0){M=11;Y--}ready=null;renderHome()};
 $('#next').onclick=()=>{M++;if(M>11){M=0;Y++}ready=null;renderHome()};
 const canShare=(()=>{try{return!!navigator.canShare&&navigator.canShare({files:[new File(['x'],'x.pdf',{type:'application/pdf'})]})}catch(e){return false}})();
@@ -361,7 +369,7 @@ $('#newT').onclick=()=>newTicket();
 function newTicket(){ocr().catch(()=>{});draft={id:uid(),mk:mk(),faces:[null,null],date:'',amount:null,shop:'',created:Date.now(),ai:'idle'};cap={side:'recto',step:'shoot'};renderCap()}
 const shiftMk=(k,d)=>{const v=+k.slice(0,4)*12+ +k.slice(5)-1+d;return mkOf(Math.floor(v/12),v%12)};
 function closeCap(){if(draft)draft.faces.forEach(dropUrl);draft=null;cap=null;$('#cap').hidden=true;$('#cap').innerHTML='';document.body.classList.remove('lock');renderHome()}
-const aiText=d=>({reading:'Lecture de la date sur le recto…',ok:'Date lue sur le ticket : vérifie-la.',none:'Date non trouvée sur la photo : saisis-la.',off:'Lecture impossible : saisis la date.'}[d.ai]||'');
+const aiText=d=>({reading:'Lecture de la date sur le recto…',ok:'Date lue sur le ticket : vérifie-la.',doubt:d.alt&&d.alt.length>1?'Lecture hésitante. Choisis la bonne date ou corrige-la :':'Lecture incertaine : compare la date avec le ticket.',none:'Date non trouvée sur la photo : saisis-la.',off:'Lecture impossible : saisis la date.'}[d.ai]||'');
 function renderCap(){const el=$('#cap');el.hidden=false;document.body.classList.add('lock');
   const si=cap.step==='review'?2:(cap.side==='recto'?0:1),n=monthTickets(draft.mk).length+1;let body='';
   if(cap.step==='shoot'){const v=cap.side==='verso';
@@ -377,9 +385,9 @@ function renderCap(){const el=$('#cap');el.hidden=false;document.body.classList.
   else{const lbl='Enregistrer';
     body=`<div class="cb review"><div class="pv"><canvas id="pv"></canvas></div>
     <div class="chips"><button class="chip" id="rotR">↻ Pivoter recto</button>${draft.faces[1]?'<button class="chip" id="rotV">↻ Pivoter verso</button>':''}<button class="chip" id="redoR">Refaire recto</button><button class="chip" id="redoV">${draft.faces[1]?'Refaire verso':'Ajouter un verso'}</button></div>
-    <div class="fields"><label>Date du ticket<input type="date" id="fDate"></label><label>Montant (€)<input id="fAmt" inputmode="decimal" placeholder="0,00" autocomplete="off"></label><label class="wide">Restaurant<input id="fShop" placeholder="facultatif" autocomplete="off"></label></div>
+    <div class="fields"><label>Date (modifiable)<input type="date" id="fDate"></label><label>Montant (€)<input id="fAmt" inputmode="decimal" placeholder="0,00" autocomplete="off"></label><label class="wide">Restaurant<input id="fShop" placeholder="facultatif" autocomplete="off"></label></div>
     <p class="lab">Dossier du mois</p><div class="fold"><button class="nav" id="fP" aria-label="Dossier du mois précédent">‹</button><b id="fF"></b><button class="nav" id="fN" aria-label="Dossier du mois suivant">›</button></div>
-    <p class="ai" id="aiS"></p><button class="btn gold" id="mvB" hidden></button><p class="fname">Fichier : <b id="fName"></b></p>
+    <p class="ai" id="aiS"></p><div class="chips" id="altS" hidden></div><button class="btn gold" id="mvB" hidden></button><p class="fname">Fichier : <b id="fName"></b></p>
     <div class="row col"><button class="btn primary xl" id="go1">${lbl} et ticket suivant</button><button class="btn ghost" id="go2">${lbl} et terminer</button></div></div>`}
   el.innerHTML=`<div class="ch"><button class="x" id="cx" aria-label="Fermer">×</button><ol class="steps">${['Recto','Verso','Vérifier'].map((s,i)=>`<li class="${i===si?'on':i<si?'done':''}">${s}</li>`).join('')}</ol><span class="tn">Ticket ${n}</span></div>${body}`;
   el.scrollTop=0;
@@ -411,9 +419,9 @@ function drawOv(){const k=cap.k,ov=$('#ov');if(!ov)return;const w=+ov.getAttribu
   ov.innerHTML=`<path d="M0 0H${w}V${h}H0Z M${P.join(' L')}Z" fill="rgba(0,0,0,.5)" fill-rule="evenodd"/><path d="M${P.join(' L')}Z" fill="none" stroke="#d8b25a" stroke-width="2.5"/>${q.map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="13" fill="rgba(216,178,90,.3)" stroke="#fff" stroke-width="3"/>`).join('')}`}
 window.addEventListener('resize',()=>{if(cap&&cap.step==='crop'&&$('#sbox'))setupStage()});
 async function validateCrop(){busy('Recadrage…');await tick();let f;
-  try{const c=warp(cap.src,cap.q);if(settings.scan)scanify(c);f=await faceFrom(c)}catch(e){busy(false);toast('Recadrage impossible, réessaie');return}
+  try{const c=warp(cap.src,cap.q);const raw=settings.scan&&cap.side==='recto'?await faceFrom(c):null;if(settings.scan)scanify(c);f=await faceFrom(c);if(raw)f.raw=raw}catch(e){busy(false);toast('Recadrage impossible, réessaie');return}
   busy(false);const back=cap.back;
-  if(cap.side==='recto'){dropUrl(draft.faces[0]);draft.faces[0]=f;if(!draft.dateTouched)readDate(f.blob);cap=back?{side:'verso',step:'review'}:{side:'verso',step:'shoot'}}
+  if(cap.side==='recto'){dropUrl(draft.faces[0]);draft.faces[0]=f;if(!draft.dateTouched)readDate(f);cap=back?{side:'verso',step:'review'}:{side:'verso',step:'shoot'}}
   else{dropUrl(draft.faces[1]);draft.faces[1]=f;cap={side:'verso',step:'review'}}
   renderCap()}
 
@@ -421,7 +429,8 @@ async function validateCrop(){busy('Recadrage…');await tick();let f;
 const NOMS=[['janvier','janv','jan'],['février','fevrier','févr','fevr','fév','fev'],['mars','mar'],['avril','avr'],['mai'],['juin'],['juillet','juil'],['août','aout','aoû','aou'],['septembre','sept','sep'],['octobre','oct'],['novembre','nov'],['décembre','decembre','déc','dec']];
 const fix=t=>t.replace(/(?<=[\d\/.\-])[OoQD](?=[\d\/.\-])|(?<=\d)[Oo]|[Oo](?=\d)/g,'0').replace(/(?<=[\d\/.\-])[lI|!](?=[\d\/.\-])|(?<=\d)[lI|]|[lI|](?=\d)/g,'1');
 function findDate(text,k){const t=fix(text),year=+k.slice(0,4),target=year*12+ +k.slice(5)-1,c=[];
-  const make=(ys,m,d)=>{let y=+ys;if(ys.length===2)y+=2000;m=+m;d=+d;return y<year-1||y>year+1||m<1||m>12||d<1||d>new Date(y,m,0).getDate()?null:[y,m,d]};
+  const n=new Date(),lim=n.getFullYear()*10000+(n.getMonth()+1)*100+n.getDate();
+  const make=(ys,m,d)=>{let y=+ys;if(ys.length===2)y+=2000;m=+m;d=+d;return y<year-1||y>year+1||m<1||m>12||d<1||d>new Date(y,m,0).getDate()||y*10000+m*100+d>lim?null:[y,m,d]};
   const add=(ys,m,d,pos)=>{const r=make(ys,m,d)||(ys.length===4?make(ys.slice(0,2),m,d):null);if(r)c.push([...r,pos])};
   for(const m of t.matchAll(/(?<!\d)(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]?\s*(\d{4}|\d{2})(?!\d)/g))add(m[3],m[2],m[1],m.index);
   for(const m of t.matchAll(/(?<!\d)(20\d{2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})(?!\d)/g))add(m[1],m[2],m[3],m.index);
@@ -435,11 +444,20 @@ let wk=null;
 function ocr(){if(!wk)wk=(async()=>{if(!window.Tesseract)await new Promise((r,j)=>{const e=document.createElement('script');e.src='ocr/tesseract.min.js';e.onload=r;e.onerror=()=>{e.remove();j(new Error('ocr'))};document.head.appendChild(e)});
     const b=new URL('ocr',location.href).href;return Tesseract.createWorker('fra',1,{workerPath:b+'/worker.min.js',corePath:b,langPath:b,workerBlobURL:false})})().catch(e=>{wk=null;throw e});return wk}
 let gen=0;
-async function readDate(blob){const d=draft,g=++gen;d.ai='reading';updAi();
-  try{const text=await Promise.race([ocr().then(w=>w.recognize(blob)).then(r=>r.data.text),new Promise((_,j)=>setTimeout(()=>j(new Error('delai')),90000))]);
-    if(d!==draft||g!==gen)return;const date=findDate(text,d.mk),a=findAmount(text);
-    if(date&&!d.dateTouched)d.date=date;if(a!=null&&!d.amountTouched)d.amount=a;d.ai=date?'ok':'none'}
-  catch(e){if(d!==draft||g!==gen)return;d.ai='off'}
+/* agrandit la photo : les petits chiffres (4, 8, 6) sont mieux distingués */
+async function bigger(f){const img=await getImg(f),k=Math.min(2,2600/Math.max(f.w,f.h));if(k<=1.05)return f.blob;const c=document.createElement('canvas');c.width=Math.round(f.w*k);c.height=Math.round(f.h*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);return(await faceFrom(c)).blob}
+async function readDate(f){const d=draft,g=++gen;d.ai='reading';d.alt=[];updAi();
+  const live=()=>d===draft&&g===gen;
+  try{const w=await Promise.race([ocr(),new Promise((_,j)=>setTimeout(()=>j(new Error('delai')),90000))]);
+    const dates=[],amts=[],src=[async()=>f.blob,()=>bigger(f.raw||f),()=>bigger(f)];
+    for(let i=0;i<3;i++){const text=(await w.recognize(await src[i]())).data.text;if(!live())return;
+      const a=findDate(text,d.mk),m=findAmount(text);if(a)dates.push(a);if(m!=null)amts.push(m);
+      if(i&&dates.length>1&&new Set(dates).size===1)break}
+    const top=l=>{let b=null,n=0;for(const v of l){const c=l.filter(x=>x===v).length;if(c>n){n=c;b=v}}return b};
+    const date=top(dates),a=top(amts);d.alt=[...new Set(dates)];
+    if(date&&!d.dateTouched)d.date=date;if(a!=null&&!d.amountTouched)d.amount=a;
+    d.ai=!date?'none':d.alt.length>1||dates.length<2?'doubt':'ok'}
+  catch(e){if(!live())return;d.ai='off'}
   updAi()}
 function updAi(){if(!cap||!draft)return;if(cap.step==='review')updReview(true);else{const a=$('#aiS');if(a&&cap.side==='verso'){a.textContent=aiText(draft);a.className='ai'+(draft.ai==='ok'?' ok':'')}}}
 
@@ -449,7 +467,7 @@ function setupReview(){const d=draft,fD=$('#fDate'),fA=$('#fAmt'),fS=$('#fShop')
   fD.oninput=()=>{d.date=validDate(fD.value)?fD.value:'';d.dateTouched=true;if(d.ai!=='reading')d.ai='idle';updReview(false)};
   fA.oninput=()=>{d.amount=fA.value.trim()?parseAmt(fA.value):null;d.amountTouched=true;updReview(false)};
   fS.oninput=()=>{d.shop=fS.value.trim().slice(0,40);d.shopTouched=true;updReview(false)};
-  const rot=async j=>{busy('Rotation…');await tick();const nf=await rotateFace(d.faces[j]);dropUrl(d.faces[j]);d.faces[j]=nf;busy(false);updReview(false,true);if(!j&&!d.dateTouched)readDate(nf.blob)};
+  const rot=async j=>{busy('Rotation…');await tick();const old=d.faces[j],nf=await rotateFace(old);if(old.raw){nf.raw=await rotateFace(old.raw);dropUrl(old.raw)}dropUrl(d.faces[j]);d.faces[j]=nf;busy(false);updReview(false,true);if(!j&&!d.dateTouched)readDate(nf)};
   $('#rotR').onclick=()=>rot(0);const rv=$('#rotV');if(rv)rv.onclick=()=>rot(1);
   $('#redoR').onclick=()=>{cap={side:'recto',step:'shoot',back:'review'};renderCap()};
   $('#redoV').onclick=()=>{cap={side:'verso',step:'shoot',back:'review'};renderCap()};
@@ -460,7 +478,10 @@ function updReview(fromAi,now){const d=draft,fD=$('#fDate'),fA=$('#fAmt'),fS=$('
   if(fromAi){if(document.activeElement!==fD&&!d.dateTouched)fD.value=d.date||'';if(document.activeElement!==fA&&!d.amountTouched)fA.value=amtStr(d.amount);if(document.activeElement!==fS&&!d.shopTouched)fS.value=d.shop||''}
   let msg=aiText(d),cls='ai'+(d.ai==='ok'?' ok':'');
   const other=!!d.date&&d.date.slice(0,7)!==d.mk;$('#fF').textContent=prefixOf(d.mk);$('#mvB').hidden=!other;
-  if(other){msg=`Ce ticket est daté du ${fmtD(d.date)}, mais il sera rangé dans ${prefixOf(d.mk)}.`;cls='ai note warn';$('#mvB').textContent='Ranger plutôt dans '+prefixOf(d.date.slice(0,7))}
+  const doubt=d.ai==='doubt'&&!d.dateTouched,alts=doubt&&d.alt.length>1?d.alt:[],aS=$('#altS');fD.classList.toggle('chk',doubt||!d.date);aS.hidden=!alts.length;aS.innerHTML=alts.map(x=>`<button class="chip" data-d="${x}">${fmtD(x)}</button>`).join('');aS.querySelectorAll('button').forEach(b=>b.onclick=()=>{d.date=b.dataset.d;d.dateTouched=true;d.ai='idle';fD.value=d.date;updReview(false,true)});
+  if(doubt)cls='ai note warn';const fut=d.date&&new Date(d.date+'T00:00')>new Date();
+  if(fut){msg='Cette date n\'est pas encore passée : vérifie-la.';cls='ai note warn'}
+  else if(other&&!doubt){msg=`Ce ticket est daté du ${fmtD(d.date)}, mais il sera rangé dans ${prefixOf(d.mk)}.`;cls='ai note warn';$('#mvB').textContent='Ranger plutôt dans '+prefixOf(d.date.slice(0,7))}
   else if(!d.date&&d.ai!=='reading')msg='Saisis la date du ticket.';
   const a=$('#aiS');a.textContent=msg;a.className=cls;$('#fName').textContent=fileFor(d);
   clearTimeout(pvT);pvT=setTimeout(()=>drawPage($('#pv'),d,fileFor(d)),now?0:250)}
@@ -474,12 +495,12 @@ function openSheet(t){const sh=$('#sheet');sh.hidden=false;document.body.classLi
   sh.innerHTML=`<div class="sin" role="dialog" aria-label="Ticket"><div class="sh"><b>Ticket</b><button class="x" id="sx" aria-label="Fermer">×</button></div>
   <div class="pv"><canvas id="spv"></canvas></div>
   <div class="chips"><button class="chip" id="sR0">↻ Pivoter recto</button>${t.faces[1]?'<button class="chip" id="sR1">↻ Pivoter verso</button>':''}</div>
-  <div class="fields"><label>Date du ticket<input type="date" id="sDate"></label><label>Montant (€)<input id="sAmt" inputmode="decimal" placeholder="0,00" autocomplete="off"></label><label class="wide">Restaurant<input id="sShop" placeholder="facultatif" autocomplete="off"></label></div>
+  <div class="fields"><label>Date (modifiable)<input type="date" id="sDate"></label><label>Montant (€)<input id="sAmt" inputmode="decimal" placeholder="0,00" autocomplete="off"></label><label class="wide">Restaurant<input id="sShop" placeholder="facultatif" autocomplete="off"></label></div>
   <p class="fname">Fichier : <b id="sName"></b></p>
   <button class="btn primary" id="sSave">Enregistrer le PDF</button><button class="btn danger" id="sDel">Supprimer ce ticket</button></div>`;
   const close=()=>{sh.hidden=true;sh.innerHTML='';if(!cap)document.body.classList.remove('lock');renderHome()};
   const redraw=()=>{$('#sName').textContent=fileFor(t);drawPage($('#spv'),t,fileFor(t))};
-  let st=0;const changed=()=>{ready=null;redraw();clearTimeout(st);st=setTimeout(()=>persist(t),400)};
+  let st=0;const changed=()=>{ready=null;$('#sSave').textContent='Enregistrer le PDF corrigé';redraw();clearTimeout(st);st=setTimeout(()=>persist(t),400)};
   $('#sDate').value=t.date||'';$('#sAmt').value=amtStr(t.amount);$('#sShop').value=t.shop||'';
   $('#sDate').oninput=e=>{t.date=validDate(e.target.value)?e.target.value:'';changed()};
   $('#sAmt').oninput=e=>{t.amount=e.target.value.trim()?parseAmt(e.target.value):null;changed()};
