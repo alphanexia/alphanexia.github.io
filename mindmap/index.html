@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Mindmap · AlphaNexia</title>
+<meta name="description" content="Créer une mindmap avec des blocs colorés et des connexions à angle droit.">
+<meta name="theme-color" content="#071027">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23071027'/%3E%3Cpath d='M12 16h5V9h4M17 16v7h4' fill='none' stroke='%239fb0d4' stroke-width='2'/%3E%3Crect x='4' y='12' width='9' height='8' rx='2' fill='%23ffc400'/%3E%3Crect x='20' y='5' width='8' height='8' rx='2' fill='%233d7bff'/%3E%3Crect x='20' y='19' width='8' height='8' rx='2' fill='%232fb573'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#071027; --panel:#101b38; --hover:#1b294d; --text:#f4f6fb; --muted:#9fb0d4; --line:#2a3a63; --dot:#1a2747; --gold:#ffc400; --danger:#ff7a85; }
+  [data-theme=light] { --bg:#f2f5fb; --panel:#fff; --hover:#e6ecf8; --text:#0b1733; --muted:#52627f; --line:#cbd5e8; --dot:#d5deee; --gold:#ffc400; --danger:#c3263a; }
+  * { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; overflow:hidden; overscroll-behavior:none; background:var(--bg); color:var(--text); font-family:Archivo,system-ui,sans-serif; }
+  button,input,textarea { font:inherit; color:inherit; }
+  button { background:none; border:0; cursor:pointer; touch-action:manipulation; }
+  button:focus-visible,input:focus-visible { outline:2px solid var(--gold); outline-offset:-2px; }
+  [hidden] { display:none !important; }
+
+  #board { position:fixed; inset:0; width:100%; height:100%; touch-action:none; outline:none; user-select:none; -webkit-user-select:none; cursor:grab; }
+  #board.drag { cursor:grabbing; }
+  #board text { font-family:Archivo,system-ui,sans-serif; font-weight:600; pointer-events:none; }
+  .node,.edge,.plus { cursor:pointer; }
+  #editor { position:fixed; z-index:5; border:0; outline:0; background:none; resize:none; overflow:hidden; text-align:center; font-weight:600; padding:0; white-space:pre-wrap; overflow-wrap:anywhere; transform-origin:0 0; }
+
+  .bar { position:fixed; z-index:10; display:flex; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:0 6px 24px rgba(0,0,0,.22); padding:4px; }
+  .bar button { min-width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:14px; }
+  @media (hover:hover) { .bar button:hover,.menu button:hover { background:var(--hover); } }
+  .bar button:disabled { opacity:.35; cursor:default; }
+  svg.i { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  #top { top:calc(env(safe-area-inset-top) + 10px); left:10px; right:10px; max-width:440px; }
+  #title { flex:1; min-width:0; height:44px; padding:0 12px; border:0; background:none; font-weight:800; font-size:17px; border-radius:10px; text-overflow:ellipsis; }
+
+  #tools { bottom:calc(env(safe-area-inset-bottom) + 12px); left:50%; transform:translateX(-50%); max-width:calc(100vw - 16px); }
+  #tools>div { display:flex; gap:2px; }
+  #tools .t { flex-direction:column; gap:3px; height:54px; min-width:min(64px,calc((100vw - 38px)/6)); padding:0 4px; font-size:12px; }
+  #tools .main { background:var(--gold); color:#071027; }
+  #tools .on { background:var(--hover); }
+  #tools .del { color:var(--danger); }
+  #linkbar { align-items:center; }
+  #linkbar p { padding:0 12px; font-size:14px; line-height:1.3; }
+  #linkbar button { padding:0 16px; }
+
+  #pop { position:fixed; z-index:11; bottom:calc(env(safe-area-inset-bottom) + 86px); left:50%; transform:translateX(-50%); width:min(360px,calc(100vw - 16px)); background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:0 6px 24px rgba(0,0,0,.22); padding:12px; }
+  .sw { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
+  .sw button,.sw label { height:44px; border-radius:10px; position:relative; border:1px solid var(--line); display:grid; place-items:center; cursor:pointer; }
+  .sw .on { box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--text); }
+  .sw input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+  .seg { display:flex; gap:4px; background:var(--bg); border-radius:10px; padding:4px; }
+  .seg button { flex:1; min-height:40px; border-radius:8px; font-size:14px; font-weight:600; color:var(--muted); display:grid; place-items:center; }
+  .seg button.on { background:var(--hover); color:var(--text); }
+  .lab { font-size:13px; color:var(--muted); margin:12px 2px 6px; }
+  .lab:first-child { margin-top:0; }
+  .check { display:flex; align-items:center; gap:10px; min-height:44px; margin-top:6px; font-size:14px; cursor:pointer; }
+  .check input { width:20px; height:20px; accent-color:var(--gold); }
+
+  .menu { position:fixed; z-index:12; top:calc(env(safe-area-inset-top) + 70px); left:10px; width:min(440px,calc(100vw - 20px)); max-height:calc(100dvh - 180px); overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:0 6px 24px rgba(0,0,0,.22); padding:14px; }
+  .menu .acts { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:10px; border-top:1px solid var(--line); padding-top:10px; }
+  .menu .acts button { min-height:44px; display:flex; gap:10px; align-items:center; padding:0 10px; border-radius:10px; font-size:14px; font-weight:600; text-align:left; }
+
+  #toast { position:fixed; z-index:20; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 90px); background:var(--text); color:var(--bg); border-radius:12px; padding:4px 6px 4px 16px; display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; min-height:46px; max-width:calc(100vw - 20px); }
+  #toast button { min-height:40px; padding:0 12px; font-weight:800; text-decoration:underline; }
+  #zoom { right:10px; bottom:calc(env(safe-area-inset-bottom) + 12px); }
+  @media (max-width:760px) { #zoom { display:none; } }
+</style>
+</head>
+<body>
+<svg id="board" tabindex="0" aria-label="Mindmap">
+  <defs><pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="var(--dot)"/></pattern></defs>
+  <rect width="100%" height="100%" fill="url(#dots)"/>
+  <g id="world"><g id="gEdges"></g><g id="gNodes"></g><g id="gUi"></g></g>
+</svg>
+<textarea id="editor" hidden aria-label="Texte du bloc" spellcheck="true"></textarea>
+
+<header class="bar" id="top">
+  <input id="title" aria-label="Nom de la mindmap" maxlength="80">
+  <button id="undo" aria-label="Annuler"><svg class="i"><path d="M8 5 4 9l4 4M4 9h9a5 5 0 0 1 0 10H9"/></svg></button>
+  <button id="redo" aria-label="Rétablir"><svg class="i"><path d="m13 5 4 4-4 4M17 9H8a5 5 0 0 0 0 10h4"/></svg></button>
+  <button id="menuBtn" aria-label="Menu" aria-expanded="false"><svg class="i"><path d="M3 6h15M3 11h15M3 16h15"/></svg></button>
+</header>
+
+<section class="menu" id="menu" hidden>
+  <p class="lab">Disposition</p>
+  <div class="seg" data-set="dir"><button data-v="both">Deux côtés</button><button data-v="right">À droite</button><button data-v="down">Vers le bas</button></div>
+  <p class="lab">Angles des connexions</p>
+  <div class="seg" data-set="corner"><button data-v="sharp">Vifs</button><button data-v="round">Arrondis</button><button data-v="cut">Biseautés</button></div>
+  <label class="check"><input type="checkbox" id="auto"> Ranger automatiquement les blocs</label>
+  <div class="acts">
+    <button id="png"><svg class="i"><path d="M4 4h13v13H4zM4 14l4-4 3 3 2-2 4 4"/></svg>Image PNG</button>
+    <button id="save"><svg class="i"><path d="M10.500 3v10m-4-4 4 4 4-4M4 17h13"/></svg>Sauvegarder</button>
+    <button id="open"><svg class="i"><path d="M3 17V5h5l2 2h8v10z"/></svg>Ouvrir un fichier</button>
+    <button id="new"><svg class="i"><path d="M5 3h7l4 4v11H5zM10.500 9v6m-3-3h6"/></svg>Nouvelle mindmap</button>
+    <button id="theme"><svg class="i"><path d="M17 12.500A7 7 0 1 1 8.500 4a5.500 5.500 0 0 0 8.500 8.500z"/></svg><span></span></button>
+  </div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+</section>
+
+<section id="pop" hidden></section>
+
+<nav class="bar" id="tools" aria-label="Outils">
+  <div id="idle">
+    <button class="t main" id="addFree"><svg class="i"><path d="M10.500 4v13M4 10.500h13"/></svg>Bloc</button>
+    <button class="t" id="tidy"><svg class="i"><path d="M3 8h5v5H3zM13 3h5v5h-5zM13 13h5v5h-5zM8 10.500h2.500v-5H13M10.500 10.500v5H13"/></svg>Ranger</button>
+    <button class="t" id="fit"><svg class="i"><path d="M3 8V3h5M13 3h5v5M18 13v5h-5M8 18H3v-5"/></svg>Tout voir</button>
+  </div>
+  <div id="nodeTools" hidden>
+    <button class="t main" data-a="child"><svg class="i"><path d="M10.500 4v13M4 10.500h13"/></svg>Bloc</button>
+    <button class="t" data-a="edit"><svg class="i"><path d="M4 17l1-4 9-9 3 3-9 9zM12 6l3 3"/></svg>Texte</button>
+    <button class="t" data-a="link"><svg class="i"><path d="M2 3h6v5H2zM13 13h6v5h-6zM8 5.500h8V13"/></svg>Relier</button>
+    <button class="t" data-a="color"><svg class="i"><path d="M10.500 3s6 6 6 9.500a6 6 0 0 1-12 0C4.500 9 10.500 3 10.500 3z" id="drop"/></svg>Couleur</button>
+    <button class="t" data-a="shape"><svg class="i"><path d="M3 3h8v8H3z"/><circle cx="13.500" cy="13.500" r="5"/></svg>Forme</button>
+    <button class="t del" data-a="del"><svg class="i"><path d="M4 6h13M8 6V3h5v3M6 6l1 12h7l1-12"/></svg>Suppr.</button>
+  </div>
+  <div id="edgeTools" hidden>
+    <button class="t" data-a="color"><svg class="i"><path d="M10.500 3s6 6 6 9.500a6 6 0 0 1-12 0C4.500 9 10.500 3 10.500 3z"/></svg>Couleur</button>
+    <button class="t" data-a="dash"><svg class="i"><path d="M2 10.500h4M9 10.500h3M15 10.500h4"/></svg>Pointillé</button>
+    <button class="t" data-a="arrow"><svg class="i"><path d="M3 10.500h14m-5-5 5 5-5 5"/></svg>Flèche</button>
+    <button class="t del" data-a="del"><svg class="i"><path d="M4 6h13M8 6V3h5v3M6 6l1 12h7l1-12"/></svg>Suppr.</button>
+  </div>
+  <div id="linkbar" hidden><p></p><button class="main" id="linkDone">Terminé</button></div>
+</nav>
+<div class="bar" id="zoom"><button id="zOut" aria-label="Dézoomer"><svg class="i"><path d="M4 10.500h13"/></svg></button><button id="zIn" aria-label="Zoomer"><svg class="i"><path d="M10.500 4v13M4 10.500h13"/></svg></button></div>
+<div id="toast" role="status" hidden><span></span><button>Annuler</button></div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s), NS = 'http://www.w3.org/2000/svg';
+const PAL = ['#ffc400','#ff8a3d','#ef4f5f','#f06bb2','#9a6bff','#3d7bff','#27b8d9','#2fb573','#a3d13a','#5b6b8c','#f4f6fb'];
+const SHAPES = ['round','rect','pill','hexa','cut'], SIZES = {s:13,m:16,l:22};
+const KEY = 'alphanexia-mindmap', MAXW = 210, GX = 68, GY = 26;
+const board = $('#board'), editor = $('#editor');
+const mctx = document.createElement('canvas').getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let map, sel = null, view = {x:0,y:0,k:1}, undo = [], redo = [], last = '', editing = null, linking = null, popKind = null, dropOn = null, guideLine = null, anim = 0;
+
+/* ---------- Données ---------- */
+const uid = () => Math.random().toString(36).slice(2,9);
+const node = id => map.nodes.find(n => n.id === id);
+const edge = id => map.edges.find(e => e.id === id);
+const pEdge = id => map.edges.find(e => e.tree && e.to === id);
+const parent = id => { const e = pEdge(id); return e && node(e.from); };
+const kids = id => map.edges.filter(e => e.tree && e.from === id).map(e => node(e.to));
+const branch = id => { const out = [id]; for (let i = 0; i < out.length; i++) kids(out[i]).forEach(k => out.push(k.id)); return out; };
+const rootOf = n => { let p; while ((p = parent(n.id))) n = p; return n; };
+const mk = (text, o={}) => ({id:uid(),x:0,y:0,text,color:PAL[0],shape:'round',fill:'solid',size:'m',...o});
+
+function sample() {
+  const m = {title:'Ma mindmap',dir:innerWidth < 760 ? 'right' : 'both',corner:'round',auto:true,nodes:[],edges:[]};
+  const r = mk('Mon projet',{shape:'pill',size:'l'}); m.nodes.push(r);
+  const ids = {};
+  [['Objectifs',5,1,['Court terme','Long terme']],['Idées',7,1,['À tester','À garder']],['Équipe',4,-1,['Qui fait quoi','Contacts']],['Budget',1,-1,['Matériel','Communication']]].forEach(([t,c,side,ks]) => {
+    const n = mk(t,{color:PAL[c]}); ids[t] = n.id; m.nodes.push(n); m.edges.push({id:uid(),from:r.id,to:n.id,tree:true,side});
+    ks.forEach(k => { const q = mk(k,{color:PAL[c],fill:'line'}); ids[k] = q.id; m.nodes.push(q); m.edges.push({id:uid(),from:n.id,to:q.id,tree:true,side:1}); });
+  });
+  m.edges.push({id:uid(),from:ids['À tester'],to:ids['Court terme'],dash:true,arrow:true});
+  return m;
+}
+/* Contrôle d'un fichier ouvert ou d'une sauvegarde : seules les valeurs connues passent. */
+function clean(d) {
+  if (!d || !Array.isArray(d.nodes) || !Array.isArray(d.edges)) throw Error('format');
+  const hex = c => /^#[0-9a-f]{6}$/i.test(c), pick = (v,l,f) => l.includes(v) ? v : f, ids = new Set, nodes = [], edges = [], hasP = new Map;
+  d.nodes.slice(0,2000).forEach(n => { const id = String(n.id); if (ids.has(id) || !/^\w+$/.test(id)) return; ids.add(id);
+    nodes.push({id,x:+n.x||0,y:+n.y||0,text:String(n.text ?? '').slice(0,2000),color:hex(n.color)?n.color:PAL[0],shape:pick(n.shape,SHAPES,'round'),fill:pick(n.fill,['solid','line'],'solid'),size:pick(n.size,['s','m','l'],'m')}); });
+  d.edges.slice(0,5000).forEach(e => { const from = String(e.from), to = String(e.to); if (!ids.has(from) || !ids.has(to) || from === to) return;
+    let tree = !!e.tree;
+    if (tree) { for (let p = from; p; p = hasP.get(p)) if (p === to) tree = false; if (hasP.has(to)) tree = false; if (tree) hasP.set(to,from); }
+    edges.push({id:uid(),from,to,tree,side:e.side === -1 ? -1 : 1,color:hex(e.color)?e.color:null,dash:!!e.dash,arrow:!!e.arrow}); });
+  return {title:String(d.title || 'Ma mindmap').slice(0,80),dir:pick(d.dir,['both','right','down'],'both'),corner:pick(d.corner,['sharp','round','cut'],'round'),auto:d.auto !== false,nodes,edges};
+}
+const pack = () => JSON.stringify(map, (k,v) => k[0] === '_' ? undefined : v);
+function store() { try { localStorage.setItem(KEY, last); } catch {} }
+function commit() { const s = pack(); if (s === last) return; undo.push(last); if (undo.length > 100) undo.shift(); redo = []; last = s; store(); ui(); }
+function travel(from, to) { if (editing) endEdit(); if (!from.length) return; to.push(last); last = from.pop(); map = clean(JSON.parse(last)); last = pack(); sel = null; linking = null; hidePop(); snap(); store(); render(); ui(); }
+
+/* ---------- Mesures et formes ---------- */
+function measure(n) {
+  const f = SIZES[n.size], key = n.text + '|' + n.size + '|' + n.shape;
+  if (n._k === key) return n;
+  mctx.font = `600 ${f}px Archivo, system-ui, sans-serif`;
+  const w = s => mctx.measureText(s).width, max = MAXW * (n.size === 'l' ? 1.3 : 1), lines = [];
+  for (const para of (n.text || ' ').split('\n')) {
+    let cur = '';
+    for (let word of para.split(' ')) {
+      if (cur && w(cur + ' ' + word) > max) { lines.push(cur); cur = ''; }
+      while (w(word) > max) { let i = word.length - 1; while (i > 1 && w(word.slice(0,i)) > max) i--; lines.push(word.slice(0,i)); word = word.slice(i); }
+      cur = cur ? cur + ' ' + word : word;
+    }
+    lines.push(cur);
+  }
+  const px = {round:18,rect:18,cut:22,pill:24,hexa:30}[n.shape];
+  n._k = key; n._l = lines; n._f = f; n._lh = f * 1.28; n._max = max;
+  n._w = Math.max(70, Math.ceil(Math.max(...lines.map(w))) + px * 2);
+  n._h = Math.ceil(lines.length * n._lh) + (n.size === 's' ? 16 : 22);
+  return n;
+}
+function shapePath(s, x, y, w, h) {
+  const l = x - w/2, t = y - h/2, r = l + w, b = t + h;
+  if (s === 'rect') return `M${l} ${t}H${r}V${b}H${l}Z`;
+  if (s === 'cut') { const c = 11; return `M${l+c} ${t}H${r-c}L${r} ${t+c}V${b-c}L${r-c} ${b}H${l+c}L${l} ${b-c}V${t+c}Z`; }
+  if (s === 'hexa') { const c = 17; return `M${l+c} ${t}H${r-c}L${r} ${y}L${r-c} ${b}H${l+c}L${l} ${y}Z`; }
+  const q = s === 'pill' ? Math.min(h/2, 30) : 10;
+  return `M${l+q} ${t}H${r-q}Q${r} ${t} ${r} ${t+q}V${b-q}Q${r} ${b} ${r-q} ${b}H${l+q}Q${l} ${b} ${l} ${b-q}V${t+q}Q${l} ${t} ${l+q} ${t}Z`;
+}
+const ink = c => { const v = [1,3,5].map(i => parseInt(c.slice(i,i+2),16)/255).map(u => u <= .04045 ? u/12.92 : ((u+.055)/1.055)**2.4); return .2126*v[0]+.7152*v[1]+.0722*v[2] > .2 ? '#071027' : '#ffffff'; };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/* ---------- Connexions à angle droit ---------- */
+const box = n => ({x:n._x,y:n._y,l:n._x-n._w/2,r:n._x+n._w/2,t:n._y-n._h/2,b:n._y+n._h/2,flat:n.shape !== 'pill' && n.shape !== 'hexa'});
+const segs = p => p.slice(1).map((q,i) => [p[i],q]);
+const hits = (a,b,o,m=4) => Math.max(a[0],b[0]) > o.l-m && Math.min(a[0],b[0]) < o.r+m && Math.max(a[1],b[1]) > o.t-m && Math.min(a[1],b[1]) < o.b+m;
+function treeRoute(A, B) {
+  const gx = Math.abs(B.x-A.x) - (A.r-A.l+B.r-B.l)/2, gy = Math.abs(B.y-A.y) - (A.b-A.t+B.b-B.t)/2;
+  const H = map.dir === 'down' ? !(gy >= 14 || gx < 14) : gx >= 14 || gy < 14;
+  if (H) { const s = B.x >= A.x, x0 = s ? A.r : A.l, x1 = s ? B.l : B.r, m = (x0+x1)/2; return Math.abs(A.y-B.y) < 1 ? [[x0,A.y],[x1,B.y]] : [[x0,A.y],[m,A.y],[m,B.y],[x1,B.y]]; }
+  const s = B.y >= A.y, y0 = s ? A.b : A.t, y1 = s ? B.t : B.b, m = (y0+y1)/2; return Math.abs(A.x-B.x) < 1 ? [[A.x,y0],[B.x,y1]] : [[A.x,y0],[A.x,m],[B.x,m],[B.x,y1]];
+}
+/* Lien libre : essaie des couloirs autour des blocs et garde le tracé le plus dégagé. */
+function freeRoute(A, B, boxes, used) {
+  let best = null, score = Infinity;
+  const near = boxes.filter(o => o.r > Math.min(A.l,B.l)-260 && o.l < Math.max(A.r,B.r)+260 && o.b > Math.min(A.t,B.t)-260 && o.t < Math.max(A.b,B.b)+260);
+  const test = (p, extra) => {
+    let c = extra, S = segs(p);
+    for (const [a,b] of S) c += Math.abs(a[0]-b[0]) + Math.abs(a[1]-b[1]);
+    if (c >= score) return;
+    for (const [i,[a,b]] of S.entries()) {
+      for (const o of near) { if ((o === A && i === 0) || (o === B && i === S.length-1)) continue; if (hits(a,b,o)) c += 900; }
+      for (const [u,v] of used) {
+        const vert = a[0] === b[0], uv = u[0] === v[0];
+        if (vert === uv) { const k = vert ? 0 : 1, j = 1-k; if (Math.abs(a[k]-u[k]) < 7 && Math.min(Math.max(a[j],b[j]),Math.max(u[j],v[j])) - Math.max(Math.min(a[j],b[j]),Math.min(u[j],v[j])) > 3) c += 350; }
+        else { const [h1,h2,w1,w2] = vert ? [u,v,a,b] : [a,b,u,v]; if (w1[0] > Math.min(h1[0],h2[0]) && w1[0] < Math.max(h1[0],h2[0]) && h1[1] > Math.min(w1[1],w2[1]) && h1[1] < Math.max(w1[1],w2[1])) c += 45; }
+      }
+      if (c >= score) return;
+    }
+    score = c; best = p;
+  };
+  const off = o => o.flat ? [0,-9,9] : [0];
+  const xs = new Set([(A.r+B.l)/2,(A.l+B.r)/2]), ys = new Set([(A.b+B.t)/2,(A.t+B.b)/2]);
+  for (const o of near) { for (const m of [13,23]) { xs.add(o.l-m); xs.add(o.r+m); } ys.add(o.t-13); ys.add(o.b+13); }
+  for (const oa of off(A)) for (const ob of off(B)) {
+    const pen = 24 + (oa ? 8 : 0) + (ob ? 8 : 0);
+    for (const c of xs) { if ((c > A.l-10 && c < A.r+10) || (c > B.l-10 && c < B.r+10)) continue;
+      const ya = A.y+oa, yb = B.y+ob, x0 = c > A.x ? A.r : A.l, x1 = c > B.x ? B.r : B.l;
+      test(Math.abs(ya-yb) < 1 ? [[x0,ya],[x1,ya]] : [[x0,ya],[c,ya],[c,yb],[x1,yb]], pen*2); }
+    for (const c of ys) { if ((c > A.t-10 && c < A.b+10) || (c > B.t-10 && c < B.b+10)) continue;
+      const xa = A.x+oa*1.6, xb = B.x+ob*1.6, y0 = c > A.y ? A.b : A.t, y1 = c > B.y ? B.b : B.t;
+      test(Math.abs(xa-xb) < 1 ? [[xa,y0],[xa,y1]] : [[xa,y0],[xa,c],[xb,c],[xb,y1]], pen*2); }
+    const ya = A.y+oa, xb = B.x+ob*1.6, xa = A.x+oa*1.6, yb = B.y+ob;
+    if ((xb > A.r+10 || xb < A.l-10) && (ya < B.t-10 || ya > B.b+10)) test([[xb > A.x ? A.r : A.l,ya],[xb,ya],[xb,ya < B.y ? B.t : B.b]], pen);
+    if ((yb > A.b+10 || yb < A.t-10) && (xa < B.l-10 || xa > B.r+10)) test([[xa,yb > A.y ? A.b : A.t],[xa,yb],[xa < B.x ? B.l : B.r,yb]], pen);
+  }
+  return best || treeRoute(A,B);
+}
+function pathOf(p) {
+  const style = map.corner; let d = `M${p[0][0]} ${p[0][1]}`;
+  for (let i = 1; i < p.length-1; i++) {
+    const [a,b,c] = [p[i-1],p[i],p[i+1]], la = Math.hypot(b[0]-a[0],b[1]-a[1]), lc = Math.hypot(c[0]-b[0],c[1]-b[1]);
+    const r = style === 'sharp' ? 0 : Math.min(14, la/2, lc/2);
+    if (r < 1) { d += `L${b[0]} ${b[1]}`; continue; }
+    d += `L${b[0]+(a[0]-b[0])/la*r} ${b[1]+(a[1]-b[1])/la*r}` + (style === 'round' ? `Q${b[0]} ${b[1]} ` : 'L') + `${b[0]+(c[0]-b[0])/lc*r} ${b[1]+(c[1]-b[1])/lc*r}`;
+  }
+  const e = p[p.length-1]; return d + `L${e[0]} ${e[1]}`;
+}
+function tip(p) { const b = p[p.length-1], a = p[p.length-2], L = Math.hypot(b[0]-a[0],b[1]-a[1]) || 1, u = (b[0]-a[0])/L, v = (b[1]-a[1])/L, x = b[0]-u*10, y = b[1]-v*10; return `M${b[0]} ${b[1]}L${x-v*5.500} ${y+u*5.500}L${x+v*5.500} ${y-u*5.500}Z`; }
+function routes() {
+  const B = new Map(map.nodes.map(n => [n.id,box(n)])), all = [...B.values()], used = [], out = [];
+  for (const e of map.edges.filter(e => e.tree)) { const p = treeRoute(B.get(e.from),B.get(e.to)); used.push(...segs(p)); out.push([e,p]); }
+  for (const e of map.edges.filter(e => !e.tree)) { const p = freeRoute(B.get(e.from),B.get(e.to),all,used); used.push(...segs(p)); out.push([e,p]); }
+  return out;
+}
+const eColor = e => e.color || node(e.tree ? e.to : e.from).color;
+
+/* ---------- Rangement automatique ---------- */
+function layout() {
+  map.nodes.forEach(measure);
+  const done = [], down = map.dir === 'down';
+  const span = n => { const ks = kids(n.id), s = ks.reduce((a,k) => a + span(k), 0) + Math.max(0,ks.length-1)*GY; n._in = s; return n._sp = Math.max(down ? n._w : n._h, s); };
+  const put = (n, ks, sg) => { let c = (down ? n.x : n.y) - (ks.reduce((a,k) => a + k._sp, 0) + (ks.length-1)*GY)/2;
+    for (const k of ks) { if (down) { k.x = c + k._sp/2; k.y = n.y + n._h/2 + 58 + k._h/2; } else { k.y = c + k._sp/2; k.x = n.x + sg*(n._w/2 + GX + k._w/2); } c += k._sp + GY; put(k, kids(k.id), sg); } };
+  for (const r of map.nodes.filter(n => !pEdge(n.id))) {
+    span(r); const ks = kids(r.id);
+    if (map.dir === 'both') { put(r, ks.filter(k => pEdge(k.id).side !== -1), 1); put(r, ks.filter(k => pEdge(k.id).side === -1), -1); } else put(r, ks, 1);
+    const T = branch(r.id).map(node);
+    for (let i = 0; i < 200; i++) { let d = 0; for (const a of T) for (const b of done) if (Math.abs(a.x-b.x) < (a._w+b._w)/2+GY && Math.abs(a.y-b.y) < (a._h+b._h)/2+GY-1) d = Math.max(d, b.y + (a._h+b._h)/2 + GY - a.y); if (!d) break; T.forEach(a => a.y += d); }
+    done.push(...T);
+  }
+}
+const snap = () => map.nodes.forEach(n => { measure(n); n._x = n.x; n._y = n.y; });
+function glide() {
+  cancelAnimationFrame(anim);
+  const from = map.nodes.map(n => { measure(n); n._x ??= n.x; n._y ??= n.y; return [n,n._x,n._y]; });
+  if (calm || !from.some(([n,x,y]) => Math.abs(x-n.x)+Math.abs(y-n.y) > .5)) { snap(); return render(); }
+  const t0 = performance.now();
+  const step = t => { const k = Math.max(0,Math.min(1,(t-t0)/240)), q = 1-(1-k)**3; for (const [n,x,y] of from) { n._x = x+(n.x-x)*q; n._y = y+(n.y-y)*q; } render(); if (k < 1) anim = requestAnimationFrame(step); };
+  step(t0);
+}
+function settle(save=true) { if (map.auto) layout(); glide(); if (save) commit(); ui(); }
+
+/* ---------- Affichage ---------- */
+const el = (t,a={},p) => { const e = document.createElementNS(NS,t); for (const k in a) e.setAttribute(k,a[k]); p?.append(e); return e; };
+function applyView() { $('#world').setAttribute('transform',`translate(${view.x} ${view.y}) scale(${view.k})`); const s = 28*(view.k < .5 ? view.k*2 : view.k); const d = $('#dots'); d.setAttribute('width',s); d.setAttribute('height',s); d.setAttribute('x',view.x); d.setAttribute('y',view.y); placeEditor(); }
+function handles(n) {
+  if (linking || editing) return [];
+  const p = parent(n.id), g = n._w/2 + 22/view.k, v = n._h/2 + 22/view.k;
+  if (map.dir === 'down') return [[n._x,n._y+v,1]];
+  if (map.dir === 'right') return [[n._x+g,n._y,1]];
+  if (!p) return [[n._x+g,n._y,1],[n._x-g,n._y,-1]];
+  return n._x >= rootOf(n)._x ? [[n._x+g,n._y,1]] : [[n._x-g,n._y,-1]];
+}
+function render() {
+  const gE = $('#gEdges'), gN = $('#gNodes'), gU = $('#gUi'), bg = css('--bg'), tx = css('--text'), gold = tx;
+  gE.replaceChildren(); gN.replaceChildren(); gU.replaceChildren();
+  for (const [e,p] of routes()) {
+    const g = el('g',{class:'edge','data-edge':e.id},gE), d = pathOf(p), c = eColor(e);
+    if (sel === e.id) el('path',{d,fill:'none',stroke:gold,'stroke-width':8,opacity:.35},g);
+    el('path',{d,fill:'none',stroke:c,'stroke-width':2.500,'stroke-dasharray':e.dash?'7 6':'none'},g);
+    if (e.arrow) el('path',{d:tip(p),fill:c},g);
+    el('path',{d,fill:'none',stroke:'transparent','stroke-width':Math.max(16,22/view.k)},g);
+  }
+  for (const n of map.nodes) {
+    const g = el('g',{class:'node','data-node':n.id},gN), solid = n.fill === 'solid';
+    const mark = sel === n.id || dropOn === n.id || (linking && linking !== n.id && map.edges.some(e => (e.from === linking && e.to === n.id) || (e.to === linking && e.from === n.id)));
+    if (mark) el('path',{d:shapePath(n.shape,n._x,n._y,n._w+10,n._h+10),fill:'none',stroke:gold,'stroke-width':2.500,'stroke-dasharray':sel === n.id ? 'none' : '5 4'},g);
+    el('path',{d:shapePath(n.shape,n._x,n._y,n._w,n._h),fill:solid?n.color:bg,stroke:n.color,'stroke-width':2},g);
+    if (editing !== n.id) { const t = el('text',{'text-anchor':'middle','font-size':n._f,fill:solid?ink(n.color):tx},g); n._l.forEach((s,i) => { el('tspan',{x:n._x,y:n._y-(n._l.length-1)*n._lh/2+i*n._lh+n._f*.35},t).textContent = s; }); }
+  }
+  const n = sel && node(sel);
+  if (n && !drag?.moved) for (const [x,y,s] of handles(n)) {
+    const g = el('g',{class:'plus','data-plus':s},gU), r = 12/view.k, q = 5/view.k;
+    el('circle',{cx:x,cy:y,r:20/view.k,fill:'transparent'},g); el('circle',{cx:x,cy:y,r,fill:'#ffc400'},g);
+    el('path',{d:`M${x-q} ${y}H${x+q}M${x} ${y-q}V${y+q}`,stroke:'#071027','stroke-width':2/view.k},g);
+  }
+  if (guideLine) el('path',{d:pathOf(guideLine),fill:'none',stroke:gold,'stroke-width':2.500,'stroke-dasharray':'7 6'},gU);
+  placeEditor();
+}
+function ui() {
+  $('#undo').disabled = !undo.length; $('#redo').disabled = !redo.length;
+  const n = sel && node(sel), e = sel && edge(sel);
+  $('#idle').hidden = !!(n || e || linking); $('#nodeTools').hidden = !n || !!linking; $('#edgeTools').hidden = !e || !!linking; $('#linkbar').hidden = !linking;
+  if (n) $('#drop').setAttribute('fill', n.color);
+  if (e) for (const k of ['dash','arrow']) $(`#edgeTools [data-a=${k}]`).classList.toggle('on', !!e[k]);
+  if (linking) $('#linkbar p').textContent = 'Touche les blocs à relier. Retouche pour enlever.';
+  if (document.activeElement !== $('#title')) $('#title').value = map.title;
+  document.querySelectorAll('[data-set]').forEach(s => s.querySelectorAll('button').forEach(b => b.classList.toggle('on', map[s.dataset.set] === b.dataset.v)));
+  $('#auto').checked = map.auto;
+  $('#theme span').textContent = document.documentElement.dataset.theme === 'dark' ? 'Thème clair' : 'Thème sombre';
+}
+function select(id) { if (sel !== id) hidePop(); sel = id; render(); ui(); }
+function fit() {
+  if (!map.nodes.length) { view = {x:innerWidth/2,y:innerHeight/2,k:1}; return applyView(); }
+  const L = Math.min(...map.nodes.map(n => n.x-n._w/2)), R = Math.max(...map.nodes.map(n => n.x+n._w/2)), T = Math.min(...map.nodes.map(n => n.y-n._h/2)), B = Math.max(...map.nodes.map(n => n.y+n._h/2));
+  const top = 84, bot = 100, m = innerWidth < 760 ? 16 : 50, k = Math.max(.15,Math.min(1.25,(innerWidth-2*m)/(R-L),(innerHeight-top-bot)/(B-T)));
+  view = {k,x:innerWidth/2-(L+R)/2*k,y:top+(innerHeight-top-bot)/2-(T+B)/2*k}; applyView(); render();
+}
+function zoomAt(x,y,f) { const k = Math.max(.15,Math.min(3,view.k*f)); view.x = x-(x-view.x)*k/view.k; view.y = y-(y-view.y)*k/view.k; view.k = k; applyView(); }
+/* Garde un bloc visible, au-dessus du clavier s'il est ouvert. */
+function reveal(n) {
+  const vv = window.visualViewport, H = vv ? Math.min(vv.height+vv.offsetTop,innerHeight) : innerHeight, x = n.x*view.k+view.x, y = n.y*view.k+view.y, w = n._w*view.k/2+40, bot = H-(H < innerHeight-80 ? 30 : 110);
+  let dx = 0, dy = 0; if (x-w < 0) dx = w-x; else if (x+w > innerWidth) dx = innerWidth-w-x; if (y < 110) dy = 110-y; else if (y > bot-20) dy = bot-20-y;
+  if (dx || dy) { view.x += dx; view.y += dy; applyView(); }
+}
+let toastT; function toast(msg, canUndo) { const t = $('#toast'); t.hidden = false; t.firstElementChild.textContent = msg; t.lastElementChild.hidden = !canUndo; t.style.paddingRight = canUndo ? '' : '16px'; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4500); }
+
+/* ---------- Actions ---------- */
+function addChild(pid, side) {
+  if (editing) endEdit();
+  const p = node(pid), isRoot = !parent(pid), ks = kids(pid);
+  if (!side) { const c = s => ks.filter(k => pEdge(k.id).side === s).length; side = isRoot ? (map.dir === 'both' && c(-1) < c(1) ? -1 : 1) : 1; }
+  const used = ks.map(k => k.color), n = mk('', {color:isRoot ? PAL.slice(0,9).find(c => c !== p.color && !used.includes(c)) || PAL[5] : p.color, shape:isRoot ? 'round' : p.shape, fill:isRoot ? 'solid' : 'line', size:p.size === 'l' ? 'm' : p.size});
+  measure(n); const sg = isRoot && map.dir === 'both' ? side : (p.x < rootOf(p).x && map.dir === 'both' ? -1 : 1), sib = ks.filter(k => !isRoot || map.dir !== 'both' || pEdge(k.id).side === side);
+  if (map.dir === 'down') { n.y = p.y+p._h/2+58+n._h/2; n.x = sib.length ? Math.max(...sib.map(k => k.x+k._w/2))+GY+n._w/2 : p.x; } else { n.x = p.x+sg*(p._w/2+GX+n._w/2); n.y = sib.length ? Math.max(...sib.map(k => k.y+k._h/2))+GY+n._h/2 : p.y; }
+  map.nodes.push(n); map.edges.push({id:uid(),from:pid,to:n.id,tree:true,side});
+  if (!map.auto) clear(n);
+  n._x = p._x; n._y = p._y; sel = n.id; if (map.auto) layout(); glide(); edit(n.id, true);
+}
+function clear(n) { for (let i = 0; i < 300 && map.nodes.some(o => o !== n && Math.abs(o.x-n.x) < (o._w+n._w)/2+12 && Math.abs(o.y-n.y) < (o._h+n._h)/2+12); i++) n.y += 16; }
+function addFree(x = (innerWidth/2-view.x)/view.k, y = (innerHeight/2-view.y)/view.k) {
+  if (editing) endEdit();
+  const n = mk('', {x,y,color:PAL[map.nodes.length % 9]}); measure(n); map.nodes.push(n); clear(n); n._x = n.x; n._y = n.y; sel = n.id; if (map.auto) layout(); glide(); edit(n.id, true);
+}
+function remove() {
+  if (editing) endEdit(true);
+  const n = sel && node(sel), e = sel && edge(sel); if (!n && !e) return;
+  let msg = 'Connexion supprimée';
+  if (n) { const ids = new Set(branch(n.id)); map.nodes = map.nodes.filter(k => !ids.has(k.id)); map.edges = map.edges.filter(k => !ids.has(k.from) && !ids.has(k.to)); msg = ids.size > 1 ? `${ids.size} blocs supprimés` : 'Bloc supprimé'; }
+  else map.edges = map.edges.filter(k => k !== e);
+  sel = null; hidePop(); settle(); toast(msg, true);
+}
+function toggleLink(a, b) {
+  if (a === b) return;
+  const i = map.edges.findIndex(e => (e.from === a && e.to === b) || (e.from === b && e.to === a));
+  if (i >= 0) map.edges.splice(i,1); else map.edges.push({id:uid(),from:a,to:b,tree:false,side:1,color:null,dash:true,arrow:true});
+  settle();
+}
+function attach(id, pid) { const o = pEdge(id); if (o && o.from === pid) return; map.edges = map.edges.filter(e => e !== o && !(!e.tree && ((e.from === pid && e.to === id) || (e.from === id && e.to === pid)))); map.edges.push({id:uid(),from:pid,to:id,tree:true,side:node(id).x < node(pid).x ? -1 : 1,color:o?.color || null,dash:!!o?.dash,arrow:!!o?.arrow}); }
+/* Après un glissement, l'ordre et le côté suivent l'endroit où le bloc est posé. */
+function reorder(n) {
+  const e = pEdge(n.id); if (!e) return; const p = node(e.from), ax = map.dir === 'down' ? 'x' : 'y';
+  if (!parent(p.id) && map.dir === 'both') e.side = n.x < p.x ? -1 : 1;
+  const es = map.edges.filter(k => k.tree && k.from === p.id).sort((a,b) => node(a.to)[ax]-node(b.to)[ax]); let i = 0;
+  map.edges = map.edges.map(k => k.tree && k.from === p.id ? es[i++] : k);
+}
+
+/* ---------- Texte ---------- */
+let before = '', fresh = false;
+function edit(id, isNew) { const n = node(id); editing = id; sel = id; fresh = !!isNew; before = n.text; hidePop(); editor.hidden = false; editor.value = n.text; render(); ui(); editor.focus({preventScroll:true}); editor.select(); reveal(n); }
+function placeEditor() {
+  if (!editing) return; const n = node(editing), k = view.k, w = n._max+6, h = n._l.length*n._lh+4, s = editor.style;
+  s.width = w+'px'; s.height = h+'px'; s.fontSize = n._f+'px'; s.lineHeight = n._lh+'px'; s.transform = `scale(${k})`; s.left = (n._x-w/2)*k+view.x+'px'; s.top = (n._y-h/2+1)*k+view.y+'px'; s.color = s.caretColor = n.fill === 'solid' ? ink(n.color) : css('--text');
+}
+function endEdit(cancel) {
+  if (!editing) return; const n = node(editing); editing = null; editor.hidden = true;
+  if (n) { if (cancel) n.text = before; n.text = n.text.trim(); if (!n.text && fresh && cancel) { map.nodes = map.nodes.filter(k => k !== n); map.edges = map.edges.filter(e => e.from !== n.id && e.to !== n.id); if (sel === n.id) sel = null; } else if (!n.text) n.text = fresh ? 'Nouveau bloc' : before || 'Bloc'; }
+  settle(); if (n && map.nodes.includes(n)) reveal(n); board.focus({preventScroll:true});
+}
+editor.addEventListener('input', () => { const n = node(editing), w = n._w, p = parent(n.id); n.text = editor.value; measure(n); if (map.auto) { layout(); cancelAnimationFrame(anim); snap(); } else if (p && map.dir !== 'down') { n.x += Math.sign(n.x-p.x)*(n._w-w)/2; n._x = n.x; } render(); reveal(n); });
+editor.addEventListener('blur', () => endEdit());
+editor.addEventListener('keydown', e => {
+  if (e.isComposing) return; e.stopPropagation();
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); endEdit(); }
+  else if (e.key === 'Escape') { e.preventDefault(); endEdit(true); }
+  else if (e.key === 'Tab') { e.preventDefault(); const id = editing; endEdit(); addChild(id); }
+});
+window.visualViewport?.addEventListener('resize', () => { if (editing) reveal(node(editing)); });
+
+/* ---------- Gestes ---------- */
+const ptr = new Map; let drag = null, pinch = null, tap = {id:null,t:0};
+const world = e => [(e.clientX-view.x)/view.k,(e.clientY-view.y)/view.k];
+const under = (x,y,skip) => [...map.nodes].reverse().find(n => !skip.has(n.id) && Math.abs(n._x-x) < n._w/2 && Math.abs(n._y-y) < n._h/2);
+board.addEventListener('pointerdown', e => {
+  if (e.button > 1) return; if (editing) endEdit(); $('#menu').hidden = true; $('#menuBtn').setAttribute('aria-expanded','false'); board.focus({preventScroll:true}); e.preventDefault();
+  ptr.set(e.pointerId,[e.clientX,e.clientY]); try { board.setPointerCapture(e.pointerId); } catch {}
+  if (ptr.size === 2) { stopDrag(); const [a,b] = [...ptr.values()]; pinch = {d:Math.hypot(a[0]-b[0],a[1]-b[1]),x:(a[0]+b[0])/2,y:(a[1]+b[1])/2}; return; }
+  if (ptr.size > 2) return;
+  const T = e.target, pl = T.closest('[data-plus]'), nd = T.closest('[data-node]'), ed = T.closest('[data-edge]');
+  drag = {sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y,moved:false,kind:pl?'plus':nd?'node':ed?'edge':'pan',id:pl?sel:nd?nd.dataset.node:ed?ed.dataset.edge:null,side:pl?+pl.dataset.plus:0};
+  if (drag.kind === 'node') { cancelAnimationFrame(anim); snap(); drag.ids = new Set(branch(drag.id)); drag.from = [...drag.ids].map(i => [node(i),node(i).x,node(i).y]); }
+});
+function stopDrag() { if (drag?.from && drag.moved) { drag.from.forEach(([n,x,y]) => { n.x = n._x = x; n.y = n._y = y; }); } drag = null; dropOn = null; guideLine = null; board.classList.remove('drag'); render(); }
+board.addEventListener('pointermove', e => {
+  if (!ptr.has(e.pointerId)) return; ptr.set(e.pointerId,[e.clientX,e.clientY]);
+  if (pinch && ptr.size >= 2) { const [a,b] = [...ptr.values()], d = Math.hypot(a[0]-b[0],a[1]-b[1]), x = (a[0]+b[0])/2, y = (a[1]+b[1])/2; view.x += x-pinch.x; view.y += y-pinch.y; zoomAt(x,y,d/(pinch.d||1)); pinch = {d,x,y}; return; }
+  if (!drag) return; const dx = e.clientX-drag.sx, dy = e.clientY-drag.sy;
+  if (!drag.moved) { if (Math.hypot(dx,dy) < (e.pointerType === 'mouse' ? 4 : 9)) return; drag.moved = true; board.classList.add('drag'); if (drag.kind === 'node' && !linking) { sel = drag.id; hidePop(); ui(); } }
+  const [wx,wy] = world(e);
+  if (drag.kind === 'node' && !linking) {
+    let mx = dx/view.k, my = dy/view.k; const [n,x0,y0] = drag.from[0];
+    if (!map.auto) for (const o of map.nodes) { if (drag.ids.has(o.id)) continue; if (Math.abs(o.y-(y0+my)) < 6/view.k) my = o.y-y0; if (Math.abs(o.x-(x0+mx)) < 6/view.k) mx = o.x-x0; }
+    for (const [k,x,y] of drag.from) { k.x = k._x = x+mx; k.y = k._y = y+my; }
+    dropOn = under(wx,wy,drag.ids)?.id || null; render();
+  } else if (drag.kind === 'plus') {
+    dropOn = under(wx,wy,new Set([drag.id]))?.id || null; const t = dropOn && node(dropOn);
+    guideLine = treeRoute(box(node(drag.id)), t ? box(t) : {x:wx,y:wy,l:wx,r:wx,t:wy,b:wy}); render();
+  } else { view.x = drag.vx+dx; view.y = drag.vy+dy; applyView(); }
+});
+function up(e) {
+  if (!ptr.delete(e.pointerId)) return; if (pinch) { if (ptr.size < 2) pinch = null; drag = null; render(); return; }
+  const d = drag; if (!d) return; const target = dropOn; drag = null; dropOn = null; guideLine = null; board.classList.remove('drag');
+  if (e.type === 'pointercancel') { drag = d; return stopDrag(); }
+  if (d.moved) {
+    if (d.kind === 'plus') { if (target) { if (!map.edges.some(k => (k.from === d.id && k.to === target) || (k.to === d.id && k.from === target))) { toggleLink(d.id,target); toast('Blocs reliés', true); } else render(); } else render(); }
+    else if (d.kind === 'node' && !linking) { if (target) { attach(d.id,target); toast('Bloc déplacé dans la branche', true); } else if (map.auto) reorder(node(d.id)); settle(); }
+    return;
+  }
+  if (d.kind === 'plus') return addChild(d.id,d.side);
+  const id = d.id, now = performance.now(), twice = tap.id === (id || 'bg') && now-tap.t < 350; tap = {id:id || 'bg',t:now};
+  if (linking) { if (d.kind === 'node') toggleLink(linking,id); return; }
+  if (d.kind === 'node') { if (twice) edit(id); else select(id); }
+  else if (d.kind === 'edge') select(id);
+  else if (twice) { tap.id = null; addFree(...world(e)); } else select(null);
+}
+board.addEventListener('pointerup', up); board.addEventListener('pointercancel', up);
+board.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey || e.metaKey || (e.deltaMode === 0 && !e.deltaX && Math.abs(e.deltaY) >= 80)) zoomAt(e.clientX,e.clientY,Math.exp(-Math.max(-120,Math.min(120,e.deltaY))*(e.ctrlKey ? .008 : .0015))); else { view.x -= e.deltaX; view.y -= e.deltaY*(e.deltaMode ? 20 : 1); applyView(); } }, {passive:false});
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,textarea')) return; const mod = e.ctrlKey || e.metaKey, k = e.key, n = sel && node(sel);
+  if (mod && k.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? travel(redo,undo) : travel(undo,redo); }
+  if (mod && k.toLowerCase() === 'y') { e.preventDefault(); return travel(redo,undo); }
+  if (k === 'Escape') { linking = null; hidePop(); $('#menu').hidden = true; return select(null); }
+  if (mod || e.altKey || document.activeElement !== board) return;
+  if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); return remove(); }
+  if (!n) return;
+  if (k === 'Tab' && !e.shiftKey) { e.preventDefault(); addChild(n.id); }
+  else if (k === 'Enter') { e.preventDefault(); const pe = pEdge(n.id); addChild(pe ? pe.from : n.id, pe ? pe.side : 0); }
+  else if (k === 'F2' || k === ' ') { e.preventDefault(); edit(n.id); }
+  else if (k.startsWith('Arrow')) {
+    e.preventDefault(); const [ux,uy] = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k]; let b = null, bs = 1e9;
+    for (const o of map.nodes) { const a = (o.x-n.x)*ux+(o.y-n.y)*uy, c = Math.abs((o.x-n.x)*uy)+Math.abs((o.y-n.y)*ux); if (o !== n && a > 4 && a+c*2 < bs) { bs = a+c*2; b = o; } }
+    if (b) { select(b.id); reveal(b); }
+  }
+});
+
+/* ---------- Panneaux ---------- */
+function hidePop() { $('#pop').hidden = true; popKind = null; document.querySelectorAll('#tools [data-a=color],#tools [data-a=shape]').forEach(b => b.classList.remove('on')); }
+let whole = false;
+function showPop(kind) {
+  if (popKind === kind) return hidePop(); hidePop(); popKind = kind; drawPop(); $('#pop').hidden = false; document.querySelectorAll(`#tools [data-a=${kind}]`).forEach(b => b.classList.add('on'));
+}
+function drawPop() {
+  const pop = $('#pop'), n = node(sel), e = edge(sel), cur = n ? n.color : eColor(e);
+  const seg = (k,opts) => `<div class="seg" data-p="${k}">${opts.map(([v,t]) => `<button data-v="${v}" class="${n[k] === v ? 'on' : ''}" ${t[0] === '<' ? `aria-label="${({round:'Arrondi',rect:'Rectangle',pill:'Gélule',hexa:'Hexagone',cut:'Biseauté'})[v]}"` : ''}>${t}</button>`).join('')}</div>`;
+  const check = n && kids(n.id).length ? `<label class="check"><input type="checkbox" id="whole" ${whole ? 'checked' : ''}> Appliquer à toute la branche</label>` : '';
+  if (popKind === 'color') pop.innerHTML = `<div class="sw">${PAL.map(c => `<button data-c="${c}" aria-label="Couleur ${c}" class="${c === cur ? 'on' : ''}" style="background:${c}"></button>`).join('')}<label style="background:conic-gradient(#ef4f5f,#ffc400,#2fb573,#27b8d9,#9a6bff,#ef4f5f)"><input type="color" value="${cur}" aria-label="Autre couleur"></label></div>` + (n ? `<p class="lab">Style</p>${seg('fill',[['solid','Plein'],['line','Contour']])}` : '') + check;
+  else pop.innerHTML = `<p class="lab">Forme</p>${seg('shape',SHAPES.map(s => [s,`<svg width="44" height="24" viewBox="-47 -26 94 52"><path d="${shapePath(s,0,0,88,46)}" fill="none" stroke="currentColor" stroke-width="4"/></svg>`]))}<p class="lab">Taille</p>${seg('size',[['s','Petit'],['m','Moyen'],['l','Grand']])}` + check;
+}
+function setProp(k,v,save=true) { const n = node(sel), e = edge(sel); if (n) (whole && $('#whole') ? branch(n.id).map(node) : [n]).forEach(q => q[k] = v); else if (e) e[k] = v; map.nodes.forEach(measure); if (save) settle(); else render(); }
+$('#pop').addEventListener('click', e => { const c = e.target.closest('[data-c]'), v = e.target.closest('[data-v]'); if (c) setProp('color',c.dataset.c); else if (v) setProp(v.parentNode.dataset.p,v.dataset.v); else return; drawPop(); });
+$('#pop').addEventListener('input', e => { if (e.target.type === 'color') setProp('color',e.target.value,false); if (e.target.id === 'whole') whole = e.target.checked; });
+$('#pop').addEventListener('change', e => { if (e.target.type === 'color') settle(); });
+$('#tools').addEventListener('click', e => {
+  const a = e.target.closest('[data-a]')?.dataset.a; if (!a || !sel) return;
+  if (a === 'child') addChild(sel); else if (a === 'edit') edit(sel); else if (a === 'del') remove(); else if (a === 'color' || a === 'shape') showPop(a);
+  else if (a === 'link') { linking = sel; hidePop(); render(); ui(); }
+  else { const k = edge(sel); k[a] = !k[a]; settle(); }
+});
+$('#linkDone').onclick = () => { linking = null; render(); ui(); };
+$('#addFree').onclick = () => addFree();
+$('#tidy').onclick = () => { layout(); glide(); commit(); fit(); };
+$('#fit').onclick = fit;
+$('#undo').onclick = () => travel(undo,redo); $('#redo').onclick = () => travel(redo,undo);
+$('#toast button').onclick = () => { $('#toast').hidden = true; travel(undo,redo); };
+$('#zIn').onclick = () => zoomAt(innerWidth/2,innerHeight/2,1.25); $('#zOut').onclick = () => zoomAt(innerWidth/2,innerHeight/2,.8);
+$('#title').oninput = e => map.title = e.target.value; $('#title').onchange = () => { map.title = map.title.trim() || 'Ma mindmap'; $('#title').value = map.title; commit(); };
+$('#title').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('#menuBtn').onclick = () => { const m = $('#menu'); m.hidden = !m.hidden; $('#menuBtn').setAttribute('aria-expanded',!m.hidden); hidePop(); };
+const closeMenu = () => { $('#menu').hidden = true; $('#menuBtn').setAttribute('aria-expanded','false'); };
+$('#menu').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; const k = b.parentNode.dataset.set; map[k] = b.dataset.v; if (k === 'dir') layout(); settle(); if (k === 'dir') fit(); });
+$('#auto').onchange = e => { map.auto = e.target.checked; settle(); };
+$('#theme').onclick = () => { const r = document.documentElement; setTheme(r.dataset.theme === 'dark' ? 'light' : 'dark'); render(); ui(); };
+function setTheme(t) { document.documentElement.dataset.theme = t; $('meta[name=theme-color]').content = css('--bg'); try { localStorage.setItem(KEY+'-theme',t); } catch {} }
+$('#new').onclick = () => { const r = mk('Mon idée',{shape:'pill',size:'l'}); map = {title:'Ma mindmap',dir:map.dir,corner:map.corner,auto:true,nodes:[r],edges:[]}; sel = r.id; snap(); commit(); closeMenu(); fit(); ui(); toast('Nouvelle mindmap', true); };
+
+/* ---------- Fichiers ---------- */
+const fname = x => (map.title.normalize('NFC').replace(/[^\p{L}\p{N} _-]/gu,'').trim() || 'mindmap') + '.' + x;
+async function give(blob, name) {
+  const f = new File([blob],name,{type:blob.type});
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({files:[f]})) { try { return await navigator.share({files:[f]}); } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href),10000);
+}
+$('#save').onclick = () => { closeMenu(); give(new Blob([pack()],{type:'application/json'}),fname('json')); };
+$('#open').onclick = () => $('#file').click();
+$('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { map = clean(JSON.parse(await f.text())); sel = null; snap(); commit(); closeMenu(); fit(); ui(); } catch { toast("Ce fichier n'est pas une mindmap sauvegardée ici."); } };
+$('#png').onclick = () => {
+  closeMenu(); if (!map.nodes.length) return toast('Ajoute un bloc avant de créer une image.');
+  cancelAnimationFrame(anim); snap(); const R = routes(), P = [...R.flatMap(r => r[1]),...map.nodes.flatMap(n => [[n.x-n._w/2,n.y-n._h/2],[n.x+n._w/2,n.y+n._h/2]])], xs = P.map(p => p[0]), ys = P.map(p => p[1]);
+  const m = 40, L = Math.min(...xs)-m, T = Math.min(...ys)-m, W = Math.max(...xs)+m-L, H = Math.max(...ys)+m-T, k = Math.min(3,4000/W,4000/H), c = document.createElement('canvas'), x = c.getContext('2d'), bg = css('--bg'), tx = css('--text');
+  c.width = W*k; c.height = H*k; x.scale(k,k); x.fillStyle = bg; x.fillRect(0,0,W,H); x.translate(-L,-T); x.textAlign = 'center';
+  for (const [e,p] of R) { x.strokeStyle = x.fillStyle = eColor(e); x.lineWidth = 2.5; x.setLineDash(e.dash ? [7,6] : []); x.stroke(new Path2D(pathOf(p))); if (e.arrow) x.fill(new Path2D(tip(p))); }
+  x.setLineDash([]); x.lineWidth = 2;
+  for (const n of map.nodes) { const s = new Path2D(shapePath(n.shape,n.x,n.y,n._w,n._h)), full = n.fill === 'solid'; x.fillStyle = full ? n.color : bg; x.strokeStyle = n.color; x.fill(s); x.stroke(s); x.fillStyle = full ? ink(n.color) : tx; x.font = `600 ${n._f}px Archivo, system-ui, sans-serif`; n._l.forEach((t,i) => x.fillText(t,n.x,n.y-(n._l.length-1)*n._lh/2+i*n._lh+n._f*.35)); }
+  c.toBlob(b => b ? give(b,fname('png')) : toast("L'image n'a pas pu être créée."),'image/png');
+};
+
+/* ---------- Démarrage ---------- */
+let ok = false; try { const t = localStorage.getItem(KEY+'-theme'); if (t === 'light') setTheme(t); const s = localStorage.getItem(KEY); if (s) { map = clean(JSON.parse(s)); ok = true; } } catch {}
+if (!ok) { map = clean(sample()); layout(); }
+snap(); last = pack(); fit(); ui();
+let lw = innerWidth; addEventListener('resize', () => { if (innerWidth !== lw && !editing) { lw = innerWidth; fit(); } });
+document.fonts?.load('600 16px Archivo').then(() => { map.nodes.forEach(n => n._k = null); if (map.auto) layout(); snap(); last = pack(); render(); if (!editing && !undo.length) fit(); }).catch(() => {});
+})();
+</script>
+</body>
+</html>
