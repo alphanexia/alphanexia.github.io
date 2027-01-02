@@ -61,6 +61,20 @@
   .menu .acts { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:10px; border-top:1px solid var(--line); padding-top:10px; }
   .menu .acts button { min-height:44px; display:flex; gap:10px; align-items:center; padding:0 10px; border-radius:10px; font-size:14px; font-weight:600; text-align:left; }
 
+  #shareBtn { position:relative; }
+  #dot { position:absolute; right:7px; top:8px; width:10px; height:10px; border-radius:50%; background:#8a97b3; border:2px solid var(--panel); }
+  #dot.ok { background:#2fb573; }
+  #share h2 { font-size:16px; margin-bottom:4px; }
+  #share p { font-size:14px; line-height:1.45; color:var(--muted); }
+  #share .go { width:100%; min-height:46px; margin-top:10px; border-radius:10px; background:var(--gold); color:#071027; font-weight:800; font-size:15px; }
+  #share section+section { border-top:1px solid var(--line); margin-top:16px; padding-top:14px; }
+  #docs { display:grid; gap:2px; }
+  #docs div { display:flex; border-radius:10px; }
+  #docs .cur { background:var(--hover); }
+  #docs button { min-height:44px; border-radius:10px; font-size:14px; font-weight:600; }
+  #docs .o { flex:1; min-width:0; text-align:left; padding:0 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #docs .x { width:44px; color:var(--muted); display:grid; place-items:center; }
+  #docs small { color:var(--muted); font-weight:400; margin-left:6px; }
   #toast { position:fixed; z-index:20; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 90px); background:var(--text); color:var(--bg); border-radius:12px; padding:4px 6px 4px 16px; display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; min-height:46px; max-width:calc(100vw - 20px); }
   #toast button { min-height:40px; padding:0 12px; font-weight:800; text-decoration:underline; }
   #zoom { right:10px; bottom:calc(env(safe-area-inset-bottom) + 12px); }
@@ -79,6 +93,7 @@
   <input id="title" aria-label="Nom de la mindmap" maxlength="80">
   <button id="undo" aria-label="Annuler"><svg class="i"><path d="M8 5 4 9l4 4M4 9h9a5 5 0 0 1 0 10H9"/></svg></button>
   <button id="redo" aria-label="Rétablir"><svg class="i"><path d="m13 5 4 4-4 4M17 9H8a5 5 0 0 0 0 10h4"/></svg></button>
+  <button id="shareBtn" aria-label="Partager" aria-expanded="false"><svg class="i"><path d="M10.500 13V3m-4 4 4-4 4 4M6 10H4v8h13v-8h-2"/></svg><i id="dot" hidden></i></button>
   <button id="menuBtn" aria-label="Menu" aria-expanded="false"><svg class="i"><path d="M3 6h15M3 11h15M3 16h15"/></svg></button>
 </header>
 
@@ -95,7 +110,13 @@
     <button id="new"><svg class="i"><path d="M5 3h7l4 4v11H5zM10.500 9v6m-3-3h6"/></svg>Nouvelle mindmap</button>
     <button id="theme"><svg class="i"><path d="M17 12.500A7 7 0 1 1 8.500 4a5.500 5.500 0 0 0 8.500 8.500z"/></svg><span></span></button>
   </div>
+  <div id="docsBox"><p class="lab">Mes mindmaps</p><div id="docs"></div></div>
   <input type="file" id="file" accept=".json,application/json" hidden>
+</section>
+
+<section class="menu" id="share" hidden>
+  <section><h2>Envoyer une copie</h2><p>La personne ouvre le lien et voit ta mindmap telle qu'elle est maintenant. Ses changements ne modifient pas la tienne.</p><button class="go" id="copyLink">Partager une copie</button></section>
+  <section id="liveBox" hidden><h2>Travailler à plusieurs</h2><p id="liveTxt"></p><button class="go" id="liveLink"></button></section>
 </section>
 
 <section id="pop" hidden></section>
@@ -130,6 +151,8 @@
 const $ = s => document.querySelector(s), NS = 'http://www.w3.org/2000/svg';
 const PAL = ['#ffc400','#ff8a3d','#ef4f5f','#f06bb2','#9a6bff','#3d7bff','#27b8d9','#2fb573','#a3d13a','#5b6b8c','#f4f6fb'];
 const SHAPES = ['round','rect','pill','hexa','cut'], SIZES = {s:13,m:16,l:22};
+/* Adresse de la base Firebase Realtime Database pour le travail à plusieurs. Vide = option masquée. */
+const DB = '';
 const KEY = 'alphanexia-mindmap', MAXW = 210, GX = 68, GY = 26;
 const board = $('#board'), editor = $('#editor');
 const mctx = document.createElement('canvas').getContext('2d');
@@ -161,19 +184,27 @@ function sample() {
 /* Contrôle d'un fichier ouvert ou d'une sauvegarde : seules les valeurs connues passent. */
 function clean(d) {
   if (!d || !Array.isArray(d.nodes) || !Array.isArray(d.edges)) throw Error('format');
-  const hex = c => /^#[0-9a-f]{6}$/i.test(c), pick = (v,l,f) => l.includes(v) ? v : f, ids = new Set, nodes = [], edges = [], hasP = new Map;
+  const hex = c => /^#[0-9a-f]{6}$/i.test(c), pick = (v,l,f) => l.includes(v) ? v : f, ids = new Set, nodes = [], edges = [], hasP = new Map, eids = new Set;
   d.nodes.slice(0,2000).forEach(n => { const id = String(n.id); if (ids.has(id) || !/^\w+$/.test(id)) return; ids.add(id);
     nodes.push({id,x:+n.x||0,y:+n.y||0,text:String(n.text ?? '').slice(0,2000),color:hex(n.color)?n.color:PAL[0],shape:pick(n.shape,SHAPES,'round'),fill:pick(n.fill,['solid','line'],'solid'),size:pick(n.size,['s','m','l'],'m')}); });
   d.edges.slice(0,5000).forEach(e => { const from = String(e.from), to = String(e.to); if (!ids.has(from) || !ids.has(to) || from === to) return;
     let tree = !!e.tree;
     if (tree) { for (let p = from; p; p = hasP.get(p)) if (p === to) tree = false; if (hasP.has(to)) tree = false; if (tree) hasP.set(to,from); }
-    edges.push({id:uid(),from,to,tree,side:e.side === -1 ? -1 : 1,color:hex(e.color)?e.color:null,dash:!!e.dash,arrow:!!e.arrow}); });
+    let id = String(e.id); if (!/^\w+$/.test(id) || eids.has(id)) id = uid(); eids.add(id);
+    edges.push({id,from,to,tree,side:e.side === -1 ? -1 : 1,color:hex(e.color)?e.color:null,dash:!!e.dash,arrow:!!e.arrow}); });
   return {title:String(d.title || 'Ma mindmap').slice(0,80),dir:pick(d.dir,['both','right','down'],'both'),corner:pick(d.corner,['sharp','round','cut'],'round'),auto:d.auto !== false,nodes,edges};
 }
-const pack = () => JSON.stringify(map, (k,v) => k[0] === '_' ? undefined : v);
-function store() { try { localStorage.setItem(KEY, last); } catch {} }
-function commit() { const s = pack(); if (s === last) return; undo.push(last); if (undo.length > 100) undo.shift(); redo = []; last = s; store(); ui(); }
-function travel(from, to) { if (editing) endEdit(); if (!from.length) return; to.push(last); last = from.pop(); map = clean(JSON.parse(last)); last = pack(); sel = null; linking = null; hidePop(); snap(); store(); render(); ui(); }
+const pack = () => JSON.stringify(clean(map));
+/* Plusieurs mindmaps par navigateur : une entrée par document, plus une liste. */
+const ls = { get(k) { try { return localStorage.getItem(KEY+k); } catch { return null; } }, set(k,v) { try { localStorage.setItem(KEY+k,v); } catch {} }, del(k) { try { localStorage.removeItem(KEY+k); } catch {} } };
+let docs = [], cur = uid(), live = null;
+const saveDocs = () => ls.set(':docs',JSON.stringify(docs));
+function store() {
+  ls.set(':d:'+cur,last); ls.set(':cur',cur); let d = docs.find(d => d.id === cur); if (!d) docs.push(d = {id:cur});
+  d.title = map.title; d.t = Date.now(); if (live) { d.live = true; ls.set(':s:'+cur,JSON.stringify({v:live.v,base:live.base})); } saveDocs();
+}
+function commit() { const s = pack(); if (s === last) return; undo.push(last); if (undo.length > 100) undo.shift(); redo = []; last = s; store(); ui(); push(); }
+function travel(from, to) { if (editing) endEdit(); if (!from.length) return; to.push(last); last = from.pop(); map = clean(JSON.parse(last)); last = pack(); sel = null; linking = null; hidePop(); snap(); store(); render(); ui(); push(); }
 
 /* ---------- Mesures et formes ---------- */
 function measure(n) {
@@ -361,7 +392,7 @@ function reveal(n) {
   let dx = 0, dy = 0; if (x-w < 0) dx = w-x; else if (x+w > innerWidth) dx = innerWidth-w-x; if (y < 110) dy = 110-y; else if (y > bot-20) dy = bot-20-y;
   if (dx || dy) { view.x += dx; view.y += dy; applyView(); }
 }
-let toastT; function toast(msg, canUndo) { const t = $('#toast'); t.hidden = false; t.firstElementChild.textContent = msg; t.lastElementChild.hidden = !canUndo; t.style.paddingRight = canUndo ? '' : '16px'; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4500); }
+let toastT, toastFn; function toast(msg, canUndo) { toastFn = canUndo === true ? () => travel(undo,redo) : canUndo; const t = $('#toast'); t.hidden = false; t.firstElementChild.textContent = msg; t.lastElementChild.hidden = !canUndo; t.style.paddingRight = canUndo ? '' : '16px'; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4500); }
 
 /* ---------- Actions ---------- */
 function addChild(pid, side) {
@@ -430,7 +461,7 @@ const ptr = new Map; let drag = null, pinch = null, tap = {id:null,t:0};
 const world = e => [(e.clientX-view.x)/view.k,(e.clientY-view.y)/view.k];
 const under = (x,y,skip) => [...map.nodes].reverse().find(n => !skip.has(n.id) && Math.abs(n._x-x) < n._w/2 && Math.abs(n._y-y) < n._h/2);
 board.addEventListener('pointerdown', e => {
-  if (e.button > 1) return; if (editing) endEdit(); $('#menu').hidden = true; $('#menuBtn').setAttribute('aria-expanded','false'); board.focus({preventScroll:true}); e.preventDefault();
+  if (e.button > 1) return; if (editing) endEdit(); closeMenu(); board.focus({preventScroll:true}); e.preventDefault();
   ptr.set(e.pointerId,[e.clientX,e.clientY]); try { board.setPointerCapture(e.pointerId); } catch {}
   if (ptr.size === 2) { stopDrag(); const [a,b] = [...ptr.values()]; pinch = {d:Math.hypot(a[0]-b[0],a[1]-b[1]),x:(a[0]+b[0])/2,y:(a[1]+b[1])/2}; return; }
   if (ptr.size > 2) return;
@@ -479,7 +510,7 @@ document.addEventListener('keydown', e => {
   if (e.target.matches('input,textarea')) return; const mod = e.ctrlKey || e.metaKey, k = e.key, n = sel && node(sel);
   if (mod && k.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? travel(redo,undo) : travel(undo,redo); }
   if (mod && k.toLowerCase() === 'y') { e.preventDefault(); return travel(redo,undo); }
-  if (k === 'Escape') { linking = null; hidePop(); $('#menu').hidden = true; return select(null); }
+  if (k === 'Escape') { linking = null; hidePop(); closeMenu(); return select(null); }
   if (mod || e.altKey || document.activeElement !== board) return;
   if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); return remove(); }
   if (!n) return;
@@ -521,17 +552,19 @@ $('#addFree').onclick = () => addFree();
 $('#tidy').onclick = () => { layout(); glide(); commit(); fit(); };
 $('#fit').onclick = fit;
 $('#undo').onclick = () => travel(undo,redo); $('#redo').onclick = () => travel(redo,undo);
-$('#toast button').onclick = () => { $('#toast').hidden = true; travel(undo,redo); };
+$('#toast button').onclick = () => { $('#toast').hidden = true; toastFn?.(); };
 $('#zIn').onclick = () => zoomAt(innerWidth/2,innerHeight/2,1.25); $('#zOut').onclick = () => zoomAt(innerWidth/2,innerHeight/2,.8);
 $('#title').oninput = e => map.title = e.target.value; $('#title').onchange = () => { map.title = map.title.trim() || 'Ma mindmap'; $('#title').value = map.title; commit(); };
 $('#title').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
-$('#menuBtn').onclick = () => { const m = $('#menu'); m.hidden = !m.hidden; $('#menuBtn').setAttribute('aria-expanded',!m.hidden); hidePop(); };
-const closeMenu = () => { $('#menu').hidden = true; $('#menuBtn').setAttribute('aria-expanded','false'); };
+const panel = (id,on) => { for (const k of ['menu','share']) { const o = on && k === id; $('#'+k).hidden = !o; $(`#${k}Btn`).setAttribute('aria-expanded',!!o); } };
+const closeMenu = () => panel();
+$('#menuBtn').onclick = () => { hidePop(); drawDocs(); panel('menu',$('#menu').hidden); };
+$('#shareBtn').onclick = () => { hidePop(); copyUrl = makeCopy(); drawLive(); panel('share',$('#share').hidden); };
 $('#menu').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; const k = b.parentNode.dataset.set; map[k] = b.dataset.v; if (k === 'dir') layout(); settle(); if (k === 'dir') fit(); });
 $('#auto').onchange = e => { map.auto = e.target.checked; settle(); };
 $('#theme').onclick = () => { const r = document.documentElement; setTheme(r.dataset.theme === 'dark' ? 'light' : 'dark'); render(); ui(); };
-function setTheme(t) { document.documentElement.dataset.theme = t; $('meta[name=theme-color]').content = css('--bg'); try { localStorage.setItem(KEY+'-theme',t); } catch {} }
-$('#new').onclick = () => { const r = mk('Mon idée',{shape:'pill',size:'l'}); map = {title:'Ma mindmap',dir:map.dir,corner:map.corner,auto:true,nodes:[r],edges:[]}; sel = r.id; snap(); commit(); closeMenu(); fit(); ui(); toast('Nouvelle mindmap', true); };
+function setTheme(t) { document.documentElement.dataset.theme = t; $('meta[name=theme-color]').content = css('--bg'); ls.set('-theme',t); }
+$('#new').onclick = () => { const r = mk('Mon idée',{shape:'pill',size:'l'}), m = {title:'Ma mindmap',dir:map.dir,corner:map.corner,auto:true,nodes:[r],edges:[]}; openDoc(uid(),m,true); select(r.id); };
 
 /* ---------- Fichiers ---------- */
 const fname = x => (map.title.normalize('NFC').replace(/[^\p{L}\p{N} _-]/gu,'').trim() || 'mindmap') + '.' + x;
@@ -542,7 +575,7 @@ async function give(blob, name) {
 }
 $('#save').onclick = () => { closeMenu(); give(new Blob([pack()],{type:'application/json'}),fname('json')); };
 $('#open').onclick = () => $('#file').click();
-$('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { map = clean(JSON.parse(await f.text())); sel = null; snap(); commit(); closeMenu(); fit(); ui(); } catch { toast("Ce fichier n'est pas une mindmap sauvegardée ici."); } };
+$('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { openDoc(uid(),clean(JSON.parse(await f.text())),true); } catch { toast("Ce fichier n'est pas une mindmap sauvegardée ici."); } };
 $('#png').onclick = () => {
   closeMenu(); if (!map.nodes.length) return toast('Ajoute un bloc avant de créer une image.');
   cancelAnimationFrame(anim); snap(); const R = routes(), P = [...R.flatMap(r => r[1]),...map.nodes.flatMap(n => [[n.x-n._w/2,n.y-n._h/2],[n.x+n._w/2,n.y+n._h/2]])], xs = P.map(p => p[0]), ys = P.map(p => p[1]);
@@ -554,12 +587,141 @@ $('#png').onclick = () => {
   c.toBlob(b => b ? give(b,fname('png')) : toast("L'image n'a pas pu être créée."),'image/png');
 };
 
+/* ---------- Mes mindmaps ---------- */
+function read(k) { try { const s = ls.get(k); return s ? clean(JSON.parse(s)) : null; } catch { return null; } }
+function openDoc(id, data, save, sync) {
+  if (editing) endEdit(); stopLive(); cancelAnimationFrame(anim);
+  cur = id; map = data; undo = []; redo = []; sel = null; linking = null; hidePop(); closeMenu(); snap(); last = pack();
+  const d = docs.find(d => d.id === id);
+  if (sync || (d?.live && DB)) { let m = sync; try { m ||= JSON.parse(ls.get(':s:'+id)); } catch {} startLive(id,m || {v:0,base:null}); }
+  const h = live ? '#live='+id : ''; if (location.hash !== h) history.replaceState(null,'',location.pathname+location.search+h);
+  if (save) store(); else if (d) ls.set(':cur',id);
+  fit(); ui(); drawLive();
+}
+function drawDocs() {
+  $('#docsBox').hidden = docs.length < 2; const box = $('#docs'); box.replaceChildren();
+  for (const d of [...docs].sort((a,b) => b.t-a.t)) {
+    const r = document.createElement('div'), o = document.createElement('button'), x = document.createElement('button'), when = document.createElement('small');
+    r.className = d.id === cur ? 'cur' : ''; o.className = 'o'; x.className = 'x'; o.textContent = d.title; when.textContent = d.live ? 'à plusieurs' : d.copy ? 'copie reçue' : ''; o.append(when);
+    x.setAttribute('aria-label','Supprimer '+d.title); x.innerHTML = '<svg class="i"><path d="M4 6h13M8 6V3h5v3M6 6l1 12h7l1-12"/></svg>';
+    o.onclick = () => { const m = read(':d:'+d.id); if (m) openDoc(d.id,m); }; x.onclick = () => dropDoc(d); r.append(o,x); box.append(r);
+  }
+}
+function dropDoc(d) {
+  const m = ls.get(':d:'+d.id), y = ls.get(':s:'+d.id), wasCur = d.id === cur; if (wasCur) stopLive();
+  docs = docs.filter(k => k !== d); ls.del(':d:'+d.id); ls.del(':s:'+d.id); saveDocs();
+  if (wasCur) { const n = [...docs].sort((a,b) => b.t-a.t).find(k => read(':d:'+k.id)); if (n) openDoc(n.id,read(':d:'+n.id)); else $('#new').click(); }
+  drawDocs(); toast(d.live ? 'Retirée de ta liste' : 'Mindmap supprimée', () => { docs.push(d); ls.set(':d:'+d.id,m); if (y) ls.set(':s:'+d.id,y); saveDocs(); openDoc(d.id,read(':d:'+d.id)); });
+}
+
+/* ---------- Lien « copie » : toute la mindmap est dans l'adresse ---------- */
+let copyUrl = null;
+const b64 = u => { let s = ''; for (const c of u) s += String.fromCharCode(c); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
+const pipe = async (u,t) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(t)).arrayBuffer());
+async function makeCopy() {
+  const m = JSON.parse(pack()), ix = new Map(m.nodes.map((n,i) => [n.id,i.toString(36)]));
+  m.nodes.forEach(n => { n.id = ix.get(n.id); n.x = Math.round(n.x); n.y = Math.round(n.y); }); m.edges.forEach((e,i) => { e.id = 'e'+i; e.from = ix.get(e.from); e.to = ix.get(e.to); });
+  const u = new TextEncoder().encode(JSON.stringify(m)); let s;
+  try { s = '1'+b64(await pipe(u,new CompressionStream('deflate-raw'))); } catch { s = '0'+b64(u); }
+  return location.href.split('#')[0]+'#m='+s;
+}
+async function sendUrl(url, text) {
+  if (matchMedia('(pointer:coarse)').matches && navigator.share) { try { await navigator.share({title:map.title,url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); toast(text); } catch { prompt('Copie ce lien :',url); }
+}
+$('#copyLink').onclick = async () => { const u = await copyUrl; closeMenu(); if (u.length > 16000) return toast('Mindmap trop grande pour un lien. Utilise « Sauvegarder » dans le menu.'); sendUrl(u,'Lien copié. Tu peux le coller dans un message.'); };
+async function fromHash(h = location.hash) {
+  const c = h.match(/^#m=([01])([\w-]+)/), l = h.match(/^#live=(\w{20,40})$/);
+  if (c) {
+    try {
+      let u = unb64(c[2]); if (c[1] === '1') u = await pipe(u,new DecompressionStream('deflate-raw'));
+      const m = clean(JSON.parse(new TextDecoder().decode(u))); let x = 5381; for (const k of c[2]) x = (x*33 ^ k.charCodeAt(0)) >>> 0;
+      const id = 'r'+x.toString(36)+c[2].length.toString(36), have = read(':d:'+id);
+      openDoc(id,have || m,!have); const d = docs.find(d => d.id === id); if (d) { d.copy = true; saveDocs(); } toast('Copie ouverte. Tu peux la modifier librement.');
+    } catch { history.replaceState(null,'',location.pathname+location.search); toast('Ce lien est incomplet. Redemande-le à la personne.'); }
+  } else if (l && l[1] !== live?.id) {
+    if (!DB) return toast("Le travail à plusieurs n'est pas encore activé.");
+    const have = docs.some(d => d.id === l[1]) && read(':d:'+l[1]); if (have) return openDoc(l[1],have);
+    try { const rem = await remote(l[1]); if (!rem) throw 0; const m = clean(JSON.parse(rem.d)); openDoc(l[1],m,true,{v:rem.v,base:JSON.stringify(m)}); toast('Mindmap partagée ouverte'); }
+    catch (e) { toast(e === 0 ? 'Cette mindmap partagée est introuvable.' : 'Connexion impossible. Vérifie internet puis recharge la page.'); }
+  }
+}
+
+/* ---------- À plusieurs, en direct ----------
+   Chaque envoi porte le numéro de version suivant ; la base refuse un envoi périmé.
+   Dans ce cas on relit, on fusionne bloc par bloc, et on renvoie. */
+const ref = id => `${DB.replace(/\/+$/,'')}/maps/${id}.json`;
+async function remote(id) { const r = await fetch(ref(id),{cache:'no-store'}); if (!r.ok) throw Error(r.status); return r.json(); }
+function startLive(id, m) { live = {id,v:m.v,base:m.base,ok:false,sending:false}; listen(); push(); }
+function stopLive() { if (!live) return; if (live.base !== last) send(live,last); live.es?.close(); clearTimeout(live.t); clearTimeout(live.w); live = null; }
+function listen() {
+  const L = live; if (!L) return; L.es?.close(); const es = L.es = new EventSource(ref(L.id));
+  es.addEventListener('put', e => { if (live !== L) return; status(true); const m = JSON.parse(e.data); if (m.path === '/') receive(L,m.data); else remote(L.id).then(r => receive(L,r)).catch(() => {}); });
+  es.onerror = () => { if (live === L) { status(false); if (es.readyState === 2) { clearTimeout(L.r); L.r = setTimeout(() => live === L && listen(),5000); } } };
+}
+function status(ok) { if (live && live.ok !== ok) { live.ok = ok; drawLive(); } }
+const send = (L,d) => fetch(ref(L.id),{method:'PUT',body:JSON.stringify({v:L.v+1,d}),keepalive:d.length < 50000});
+function push() { const L = live; if (!L) return; clearTimeout(L.t); L.t = setTimeout(() => flush(L),200); }
+async function flush(L) {
+  if (live !== L || L.sending || last === L.base) return; L.sending = true; const d = last; let again = 0;
+  try {
+    const r = await send(L,d); if (live !== L) return;
+    if (r.ok) { L.v++; L.base = d; L.fail = 0; status(true); store(); if (last !== d) again = 1; }
+    else { const rem = await remote(L.id); if (live !== L) return; if (rem && rem.v > L.v) { L.sending = false; receive(L,rem); } else { again = 8000; if (!L.fail++) toast("La base a refusé l'envoi. Ton travail reste enregistré ici."); } }
+  } catch { status(false); again = 4000; }
+  L.sending = false; if (again && live === L) { clearTimeout(L.t); L.t = setTimeout(() => flush(L),again); }
+}
+/* Fusion à trois : pour chaque bloc et chaque propriété, le changement local l'emporte, sinon celui de l'autre. */
+function merge3(base, mine, theirs) {
+  const pick = (b,m,t) => { const o = {...t}; for (const k in m) if (m[k] !== b?.[k]) o[k] = m[k]; return o; }, out = {...theirs};
+  for (const k of ['title','dir','corner','auto']) if (mine[k] !== base[k]) out[k] = mine[k];
+  for (const k of ['nodes','edges']) {
+    const B = new Map(base[k].map(o => [o.id,o])), M = new Map(mine[k].map(o => [o.id,o])), T = new Map(theirs[k].map(o => [o.id,o])), sig = a => a[k].map(o => o.id).join();
+    const res = new Map; for (const [id,t] of T) { if (M.has(id)) res.set(id,pick(B.get(id),M.get(id),t)); else if (!B.has(id)) res.set(id,t); }
+    for (const [id,m] of M) if (!T.has(id) && !B.has(id)) res.set(id,m);
+    const order = sig(theirs) === sig(base) ? [...M.keys(),...T.keys()] : [...T.keys(),...M.keys()];
+    out[k] = [...new Set(order)].filter(i => res.has(i)).map(i => res.get(i));
+  }
+  return clean(out);
+}
+function receive(L, rem) {
+  if (live !== L) return; clearTimeout(L.w);
+  if (!rem) return push();
+  if (L.sending || editing || drag || ptr.size) { L.w = setTimeout(() => receive(L,rem),250); return; }
+  if (rem.v <= L.v) return;
+  let theirs; try { theirs = clean(JSON.parse(rem.d)); } catch { return; }
+  const dirty = L.base && last !== L.base, before = JSON.parse(last), old = new Map(map.nodes.map(n => [n.id,n])), next = dirty ? merge3(JSON.parse(L.base),before,theirs) : theirs;
+  const plain = JSON.parse(JSON.stringify(next)), redoOn = s => JSON.stringify(merge3(before,JSON.parse(s),plain));
+  undo = undo.map(redoOn); redo = redo.map(redoOn);
+  L.base = JSON.stringify(theirs); L.v = rem.v; map = next; map.nodes.forEach(n => { const o = old.get(n.id); if (o) { n._x = o._x; n._y = o._y; } });
+  if (sel && !node(sel) && !edge(sel)) { sel = null; hidePop(); } if (linking && !node(linking)) linking = null;
+  if (dirty && map.auto) layout(); last = pack(); store(); glide(); ui(); if (popKind) drawPop(); push();
+}
+function drawLive() {
+  $('#liveBox').hidden = !DB; $('#dot').hidden = !live; $('#dot').classList.toggle('ok',!!live?.ok);
+  $('#liveTxt').textContent = !live ? 'Tous ceux qui ont le lien voient et modifient la même mindmap, en direct. Ouvre aussi ce lien sur tes autres appareils.' : live.ok ? 'En direct. Tous ceux qui ont le lien peuvent modifier cette mindmap.' : 'Hors ligne pour le moment. Tes changements partiront au retour de la connexion.';
+  $('#liveLink').textContent = live ? 'Partager le lien' : 'Créer le lien à plusieurs';
+}
+$('#liveLink').onclick = () => {
+  if (!live) {
+    const a = 'abcdefghijklmnopqrstuvwxyz0123456789', id = Array.from(crypto.getRandomValues(new Uint8Array(26)), b => a[b % 36]).join(''), old = cur, u = undo, r = redo;
+    openDoc(id,map,true,{v:0,base:null}); undo = u; redo = r; docs = docs.filter(d => d.id !== old); ls.del(':d:'+old); saveDocs(); ui();
+  }
+  closeMenu(); sendUrl(location.href.split('#')[0]+'#live='+live.id,'Lien copié. Ceux qui l\'ouvrent travaillent avec toi.');
+};
+addEventListener('online',() => { listen(); push(); });
+document.addEventListener('visibilitychange',() => { if (!document.hidden && live) { listen(); push(); } });
+
 /* ---------- Démarrage ---------- */
-let ok = false; try { const t = localStorage.getItem(KEY+'-theme'); if (t === 'light') setTheme(t); const s = localStorage.getItem(KEY); if (s) { map = clean(JSON.parse(s)); ok = true; } } catch {}
-if (!ok) { map = clean(sample()); layout(); }
-snap(); last = pack(); fit(); ui();
+const hash0 = location.hash;
+if (ls.get('-theme') === 'light') setTheme('light');
+try { docs = JSON.parse(ls.get(':docs')) || []; if (!Array.isArray(docs)) docs = []; docs = docs.filter(d => d && /^\w+$/.test(d.id)); } catch {}
+if (!docs.length) { const old = read(''); if (old) { map = old; last = pack(); store(); } }   // reprise de la version précédente
+{ const id = docs.find(d => d.id === ls.get(':cur'))?.id || docs[0]?.id, d = id && read(':d:'+id); if (d) openDoc(id,d); else { map = clean(sample()); layout(); openDoc(uid(),map); } }
+fromHash(hash0); addEventListener('hashchange',() => fromHash());
 let lw = innerWidth; addEventListener('resize', () => { if (innerWidth !== lw && !editing) { lw = innerWidth; fit(); } });
-document.fonts?.load('600 16px Archivo').then(() => { map.nodes.forEach(n => n._k = null); if (map.auto) layout(); snap(); last = pack(); render(); if (!editing && !undo.length) fit(); }).catch(() => {});
+document.fonts?.load('600 16px Archivo').then(() => { map.nodes.forEach(n => n._k = null); if (map.auto && !live) layout(); snap(); last = pack(); render(); if (!editing && !undo.length) fit(); }).catch(() => {});
 })();
 </script>
 </body>
